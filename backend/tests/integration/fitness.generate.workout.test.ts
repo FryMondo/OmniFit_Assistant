@@ -1,4 +1,4 @@
-import {generateWorkoutPlan, FitnessInput} from "../src/services/fitness.service";
+import {generateWorkoutPlan, FitnessInput} from "../../src/services/fitness.service";
 
 describe("Fitness Service - generateWorkoutPlan (Plan Selection)", () => {
     it("1. Повинен генерувати 'Full Body' для новачка без спеціальних нотаток", async () => {

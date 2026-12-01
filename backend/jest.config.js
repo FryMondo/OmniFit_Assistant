@@ -6,6 +6,8 @@ const tsJestTransformCfg = createDefaultPreset().transform;
 module.exports = {
   testEnvironment: "node",
   testTimeout: 90000,
+  roots: ["<rootDir>/tests"],
+  clearMocks: true,
   transform: {
     ...tsJestTransformCfg,
   },

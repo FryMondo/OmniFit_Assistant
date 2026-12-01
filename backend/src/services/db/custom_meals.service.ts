@@ -4,7 +4,7 @@ export interface CustomMeal {
     id?: string;
     athlete_id: string;
     name: string;
-    ingredients: any;
+    ingredients: unknown;
     total_calories: number;
     total_protein: number;
     total_fat: number;

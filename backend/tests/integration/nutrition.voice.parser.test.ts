@@ -1,4 +1,4 @@
-import {parseNutritionInput} from "../src/services/nutrition.service";
+import {parseNutritionInput} from "../../src/services/nutrition.service";
 
 describe("Nutrition Service AI Tests", () => {
     test("1. Чітке введення одного продукту (50 грамів курки)", async () => {

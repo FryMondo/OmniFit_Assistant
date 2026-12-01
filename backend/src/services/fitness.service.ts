@@ -36,9 +36,10 @@ export async function parseFitnessVoiceInput(rawText: string): Promise<FitnessIn
         const result = await fitnessVoiceModel.generateContent(rawText);
         const responseText = result.response.text();
         parsedInput = JSON.parse(responseText) as FitnessInput;
-    } catch (error: any) {
-        console.error("Gemini API or JSON Parse Error:", error.message);
-        throw new Error("FAILED_TO_PARSE_SPEECH");
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("Gemini API or JSON Parse Error:", message);
+        throw new Error("FAILED_TO_PARSE_SPEECH", { cause: error });
     }
 
     if (!parsedInput.is_valid_fitness_query) {
@@ -59,8 +60,9 @@ export async function generateWorkoutPlan(input: FitnessInput): Promise<FitnessP
         const responseText = result.response.text();
 
         return JSON.parse(responseText) as FitnessPlanResponse;
-    } catch (error: any) {
-        console.error("Gemini Fitness Generation Error:", error.message);
-        throw new Error("FAILED_TO_GENERATE_WORKOUT_PLAN");
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("Gemini Fitness Generation Error:", message);
+        throw new Error("FAILED_TO_GENERATE_WORKOUT_PLAN", { cause: error });
     }
 }

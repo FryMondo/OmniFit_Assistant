@@ -7,7 +7,9 @@
     "dev": "ts-node src/server.ts",
     "build": "tsc && node -e \"require('fs').cpSync('src/prompts', 'dist/prompts', { recursive: true })\"",
     "start": "node dist/server.js",
-    "test": "jest"
+    "lint": "eslint src tests",
+    "test": "jest tests/unit",
+    "test:integration": "jest tests/integration"
   },
   "keywords": [],
   "author": "",
@@ -23,13 +25,19 @@
     "helmet": "^8.3.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/node": "^25.9.1",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "jest": "^30.4.2",
+    "supertest": "^7.3.2",
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

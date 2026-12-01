@@ -37,7 +37,7 @@ router.put('/:athleteId', async (req, res) => {
         const { activity, goal, ...metricsData } = req.body ?? {};
 
         if (goal) {
-            (metricsData as any).goal = goal;
+            metricsData.goal = goal;
         }
 
         if (

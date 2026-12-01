@@ -27,17 +27,18 @@ router.post('/generate', async (req, res) => {
 
         const finalPlan = await generateWorkoutPlan(extractedInput);
         res.json(finalPlan);
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Workout Route Error:', error);
+        const message = error instanceof Error ? error.message : '';
 
-        if (error.message === 'INVALID_FITNESS_QUERY') {
+        if (message === 'INVALID_FITNESS_QUERY') {
             return res.status(400).json({
                 error: 'INVALID_FITNESS_QUERY',
                 message: 'Запит не зрозумілий. Будь ласка, скажіть, що ви хочете отримати програму тренувань, вкажіть вашу ціль, досвід та наявність травм.',
             });
         }
 
-        if (error.message === 'MISSING_INJURY_INFO') {
+        if (message === 'MISSING_INJURY_INFO') {
             return res.status(400).json({
                 error: 'MISSING_INJURY_INFO',
                 message: 'Безпека понад усе! Будь ласка, вкажіть, чи є у вас травми (наприклад, скажіть: \'в мене болить коліно\' або \'травм немає\').',
@@ -124,7 +125,7 @@ router.put('/:id', async (req, res) => {
         }
 
         const { plan_name, workout_data } = req.body ?? {};
-        const updates: { plan_name?: string; workout_data?: any } = {};
+        const updates: { plan_name?: string; workout_data?: unknown } = {};
         if (plan_name !== undefined) {
             updates.plan_name = plan_name;
         }

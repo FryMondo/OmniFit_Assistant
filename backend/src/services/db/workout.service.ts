@@ -4,7 +4,7 @@ export interface Workout {
     id?: string;
     athlete_id: string;
     plan_name: string;
-    workout_data: any;
+    workout_data: unknown;
     created_at?: string;
 }
 
@@ -53,7 +53,7 @@ export async function getWorkoutById(workoutId: string): Promise<Workout | null>
     return data;
 }
 
-export async function updateWorkoutPlan(workoutId: string, updates: { plan_name?: string; workout_data?: any }) {
+export async function updateWorkoutPlan(workoutId: string, updates: { plan_name?: string; workout_data?: unknown }) {
     const {data, error} = await supabase
         .from('workouts')
         .update(updates)

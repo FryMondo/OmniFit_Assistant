@@ -99,19 +99,22 @@ export async function calculateCaloriesFromText(userInput: string, athleteId: st
         if (matchedCustomMeal) {
             let totalRecipeWeight = 0;
             if (matchedCustomMeal.ingredients && Array.isArray(matchedCustomMeal.ingredients)) {
-                totalRecipeWeight = matchedCustomMeal.ingredients.reduce((sum: number, ing: any) => sum + (Number(ing.amount) || 0), 0);
+                totalRecipeWeight = matchedCustomMeal.ingredients.reduce((sum: number, ing: unknown) => {
+                    const amount =
+                        typeof ing === 'object' && ing !== null && 'amount' in ing
+                            ? Number((ing as { amount?: unknown }).amount)
+                            : 0;
+                    return sum + (amount || 0);
+                }, 0);
             }
 
             if (totalRecipeWeight === 0) totalRecipeWeight = 1;
 
-            let multiplier = 1;
             const inputAmount = Number(item.amount) || 1;
-
-            if (item.unit === 'g' || item.unit === 'г' || item.unit === 'ml') {
-                multiplier = inputAmount / totalRecipeWeight;
-            } else {
-                multiplier = inputAmount;
-            }
+            const multiplier =
+                item.unit === 'g' || item.unit === 'г' || item.unit === 'ml'
+                    ? inputAmount / totalRecipeWeight
+                    : inputAmount;
 
             const calcCalories = Number((matchedCustomMeal.total_calories * multiplier).toFixed(1));
             const calcProtein = Number((matchedCustomMeal.total_protein * multiplier).toFixed(1));

@@ -1,4 +1,4 @@
-import {calculateCaloriesFromText} from "../src/services/nutrition.service";
+import {calculateCaloriesFromText} from "../../src/services/nutrition.service";
 
 describe("Nutrition Service - calculateCaloriesFromText", () => {
     const userId = "e3a67a44-1b5f-4653-9eab-3285c25a1228";

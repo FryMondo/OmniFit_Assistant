@@ -23,8 +23,9 @@ export async function fetchNutritionData(query: string): Promise<NutritionalInfo
             return response.data.items[0] as NutritionalInfo;
         }
         return null;
-    } catch (error: any) {
-        console.error(`Помилка API для "${query}":`, error.message);
+    } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`Помилка API для "${query}":`, message);
         return null;
     }
 }
