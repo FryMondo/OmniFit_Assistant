@@ -1,25 +1,11 @@
-import React, {createContext, useContext, useState, useEffect} from 'react';
+import React, {useState, useEffect} from 'react';
 import type {ReactNode} from 'react';
 import {supabase} from '../config/supabaseClient';
 import type {Session, User} from '@supabase/supabase-js';
+import {AuthContext} from './useAuth';
+import type {UserProfile} from './useAuth';
 
-export interface UserProfile {
-    id: string;
-    email?: string;
-    username: string;
-    firstName: string;
-    lastName: string;
-    role: 'athlete' | 'coach' | 'manager';
-}
-
-interface AuthContextType {
-    session: Session | null;
-    user: UserProfile | null;
-    isLoading: boolean;
-    logout: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export type {UserProfile, AuthContextType} from './useAuth';
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({children}) => {
     const [session, setSession] = useState<Session | null>(null);
@@ -96,12 +82,4 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({children}) => {
             {!isLoading ? children : <div className="loading-style">Завантаження системи...</div>}
         </AuthContext.Provider>
     );
-};
-
-export const useAuth = () => {
-    const context = useContext(AuthContext);
-    if (context === undefined) {
-        throw new Error('useAuth повинен використовуватися всередині AuthProvider');
-    }
-    return context;
 };

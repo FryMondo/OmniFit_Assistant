@@ -1,7 +1,9 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {supabase} from '../../config/supabaseClient';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {UserRole} from '../../types/api';
 import './Auth.css';
 
 const Auth: React.FC = () => {
@@ -34,7 +36,6 @@ const Auth: React.FC = () => {
         setErrorMsg('');
         setIsLoading(true);
 
-        const API_BASE_URL = import.meta.env.VITE_API_URL;
         const AUTH_API = `${API_BASE_URL}/auth`;
 
         try {
@@ -85,8 +86,8 @@ const Auth: React.FC = () => {
                     });
                 }
             }
-        } catch (err: any) {
-            setErrorMsg(err.message);
+        } catch (err: unknown) {
+            setErrorMsg(err instanceof Error ? err.message : 'Сталася непередбачена помилка');
         } finally {
             setIsLoading(false);
         }
@@ -129,7 +130,7 @@ const Auth: React.FC = () => {
 
                             <div className="input-group">
                                 <label htmlFor="role">Оберіть вашу роль</label>
-                                <select id="role" value={role} onChange={e => setRole(e.target.value as any)} required>
+                                <select id="role" value={role} onChange={e => setRole(e.target.value as UserRole)} required>
                                     <option value="athlete">Спортсмен</option>
                                     <option value="coach">Тренер</option>
                                     <option value="manager">Менеджер залу</option>

@@ -1,6 +1,10 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import {getSpeechRecognitionConstructor} from '../../types/speech';
+import type {SpeechRecognitionEventLike, SpeechRecognitionInstance} from '../../types/speech';
+import type {GymEquipmentDto, GymMembershipDto, WorkoutRecordDto} from '../../types/api';
 import './ProgramGenerator.css';
 
 import micIcon from '../../assets/mic-icon.png';
@@ -8,11 +12,10 @@ import micIcon from '../../assets/mic-icon.png';
 const ProgramGenerator: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [quickPrompt, setQuickPrompt] = useState('');
     const [isRecording, setIsRecording] = useState(false);
-    const recognitionRef = useRef<any>(null);
+    const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
     const [goal, setGoal] = useState('muscle_gain');
     const [experience, setExperience] = useState('intermediate');
@@ -43,16 +46,17 @@ const ProgramGenerator: React.FC = () => {
 
                 const membershipsRes = await fetch(`${API_BASE_URL}/memberships/user/${user.id}`, {headers});
                 if (membershipsRes.ok) {
-                    const memberships = await membershipsRes.json();
-                    const activeGym = memberships.find((m: any) => m.status === 'active');
+                    const memberships: GymMembershipDto[] = await membershipsRes.json();
+                    const activeGym = memberships.find((m) => m.status === 'active');
 
                     if (activeGym) {
                         setLocation('gym');
                         const eqRes = await fetch(`${API_BASE_URL}/equipment/gym/${activeGym.gym_id}`, {headers});
                         if (eqRes.ok) {
-                            const eqList = await eqRes.json();
-                            if (eqList.length > 0) {
-                                const eqString = eqList.map((eq: any) => eq.equipment_name).join(', ');
+                            const eqList: GymEquipmentDto[] = await eqRes.json();
+                            const availableEq = eqList.filter((eq) => eq.is_available !== false);
+                            if (availableEq.length > 0) {
+                                const eqString = availableEq.map((eq) => eq.equipment_name).join(', ');
                                 setEquipment(eqString);
                             }
                         }
@@ -64,17 +68,17 @@ const ProgramGenerator: React.FC = () => {
         };
 
         fetchUserData();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     useEffect(() => {
-        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        const SpeechRecognition = getSpeechRecognitionConstructor();
         if (SpeechRecognition) {
             recognitionRef.current = new SpeechRecognition();
             recognitionRef.current.continuous = true;
             recognitionRef.current.interimResults = true;
             recognitionRef.current.lang = 'uk-UA';
 
-            recognitionRef.current.onresult = (event: any) => {
+            recognitionRef.current.onresult = (event: SpeechRecognitionEventLike) => {
                 let currentTranscript = '';
                 for (let i = event.resultIndex; i < event.results.length; i++) {
                     currentTranscript += event.results[i][0].transcript;
@@ -138,8 +142,8 @@ const ProgramGenerator: React.FC = () => {
             try {
                 const existingRes = await fetch(`${API_BASE_URL}/workouts/athlete/${user.id}`, {headers});
                 if (existingRes.ok) {
-                    const existingWorkouts = await existingRes.json();
-                    await Promise.all(existingWorkouts.map((workout: any) =>
+                    const existingWorkouts: WorkoutRecordDto[] = await existingRes.json();
+                    await Promise.all(existingWorkouts.map((workout) =>
                         fetch(`${API_BASE_URL}/workouts/${workout.id}`, {
                             method: 'DELETE',
                             headers
@@ -164,9 +168,9 @@ const ProgramGenerator: React.FC = () => {
 
             navigate('/workouts');
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("Помилка:", error);
-            alert(error.message || "Сталася помилка під час генерації.");
+            alert(error instanceof Error ? error.message : "Сталася помилка під час генерації.");
         } finally {
             setIsGenerating(false);
         }

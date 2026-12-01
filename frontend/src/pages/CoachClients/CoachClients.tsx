@@ -1,6 +1,8 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {CoachRelationDto} from '../../types/api';
 import './CoachClients.css';
 
 interface Client {
@@ -29,7 +31,6 @@ const translateGoal = (goalKey?: string) => {
 const CoachClients: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [activeTab, setActiveTab] = useState<'active' | 'requests'>('active');
     const [isLoading, setIsLoading] = useState(true);
@@ -47,13 +48,13 @@ const CoachClients: React.FC = () => {
                 const res = await fetch(`${API_BASE_URL}/relations/coach/${user.id}`, {headers});
 
                 if (res.ok) {
-                    const relations = await res.json();
+                    const relations: CoachRelationDto[] = await res.json();
 
                     const formattedClients: Client[] = await Promise.all(
-                        relations.map(async (rel: any) => {
+                        relations.map(async (rel) => {
                             let firstName = rel.athlete?.first_name || rel.athlete?.profiles?.first_name || 'Ім\'я';
                             let lastName = rel.athlete?.last_name || rel.athlete?.profiles?.last_name || 'Невідомо';
-                            const athleteId = rel.athlete?.id || rel.athlete_id;
+                            const athleteId = rel.athlete?.id || rel.athlete_id || '';
                             let clientGoal = 'Ціль не вказана';
 
                             if (athleteId) {
@@ -102,7 +103,7 @@ const CoachClients: React.FC = () => {
         };
 
         fetchClients();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     const handleAccept = async (relationId: string) => {
         if (!session) return;

@@ -1,6 +1,8 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useCallback} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {NutritionLogDto} from '../../types/api';
 import './Dashboard.css';
 
 const Dashboard: React.FC = () => {
@@ -13,7 +15,7 @@ const Dashboard: React.FC = () => {
     const [targetCalories, setTargetCalories] = useState<number>(2000);
     const [workoutTitle, setWorkoutTitle] = useState<string>('Немає активних планів');
 
-    const triggerExpand = (side: 'left' | 'right') => {
+    const triggerExpand = useCallback((side: 'left' | 'right') => {
         if (expandedSide !== 'none') return;
 
         setExpandedSide(side);
@@ -25,7 +27,7 @@ const Dashboard: React.FC = () => {
                 navigate('/workouts');
             }
         }, 600);
-    };
+    }, [expandedSide, navigate]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -40,13 +42,12 @@ const Dashboard: React.FC = () => {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [expandedSide, navigate]);
+    }, [expandedSide, triggerExpand]);
 
     useEffect(() => {
         if (!user || !session) return;
 
         const fetchData = async () => {
-            const API_BASE_URL = import.meta.env.VITE_API_URL;
             const headers = {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${session.access_token}`
@@ -55,10 +56,10 @@ const Dashboard: React.FC = () => {
             try {
                 const nutritionRes = await fetch(`${API_BASE_URL}/nutrition/athlete/${user.id}`, {headers});
                 if (nutritionRes.ok) {
-                    const logs = await nutritionRes.json();
+                    const logs: NutritionLogDto[] = await nutritionRes.json();
 
                     const currentDate = new Date();
-                    const todayLogs = logs.filter((log: any) => {
+                    const todayLogs = logs.filter((log) => {
                         if (!log.logged_at) return false;
                         const logDate = new Date(log.logged_at);
 
@@ -67,7 +68,7 @@ const Dashboard: React.FC = () => {
                             logDate.getFullYear() === currentDate.getFullYear();
                     });
 
-                    const totalToday = todayLogs.reduce((sum: number, log: any) => sum + (log.total_calories || 0), 0);
+                    const totalToday = todayLogs.reduce((sum: number, log) => sum + (log.total_calories || 0), 0);
                     setConsumedCalories(Math.round(totalToday));
                 }
 

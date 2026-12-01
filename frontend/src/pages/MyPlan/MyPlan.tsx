@@ -1,6 +1,9 @@
-import React, {useRef, useState, useEffect} from 'react';
+import React, {useRef, useState, useEffect, useCallback} from 'react';
 import {useParams, useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import {normalizeWorkoutData} from '../../types/api';
+import type {WorkoutRecordDto} from '../../types/api';
 import './MyPlan.css';
 
 interface ExerciseRecord {
@@ -23,7 +26,6 @@ const MyPlan: React.FC = () => {
     const {userId} = useParams<{ userId?: string }>();
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const targetAthleteId = userId || user?.id;
     const isCoachView = !!userId;
@@ -54,27 +56,26 @@ const MyPlan: React.FC = () => {
                 });
 
                 if (res.ok) {
-                    const workouts = await res.json();
+                    const workouts: WorkoutRecordDto[] = await res.json();
 
                     if (workouts && workouts.length > 0) {
                         const latestPlan = workouts[workouts.length - 1];
                         setCurrentWorkoutId(latestPlan.id);
                         setProgramName(latestPlan.plan_name || 'Мій план');
 
-                        const rawData = latestPlan.workout_data;
-                        const daysArray = Array.isArray(rawData) ? rawData : (rawData.days || [rawData]);
+                        const daysArray = normalizeWorkoutData(latestPlan.workout_data).days || [];
 
-                        const mappedDays: WorkoutDay[] = daysArray.map((d: any, index: number) => ({
-                            id: `d${index}_${Date.now()}`,
+                        const mappedDays: WorkoutDay[] = daysArray.map((d, index: number) => ({
+                            id: `d${index}_${crypto.randomUUID()}`,
                             dayNumber: d.day_number || index + 1,
                             focus: d.focus || d.day || 'Тренування',
                             isRestDay: d.is_rest_day === true || (!d.exercises || d.exercises.length === 0),
-                            exercises: (d.exercises || []).map((ex: any, exIdx: number) => ({
+                            exercises: (d.exercises || []).map((ex, exIdx: number) => ({
                                 id: `e${index}_${exIdx}`,
                                 name: ex.exercise_name || ex.name || ex.exercise || 'Вправа',
-                                sets: parseInt(ex.sets) || 0,
+                                sets: parseInt(String(ex.sets ?? ''), 10) || 0,
                                 reps: ex.reps?.toString() || '0',
-                                rest: parseInt(ex.rest_seconds) || 60
+                                rest: parseInt(String(ex.rest_seconds ?? ''), 10) || 60
                             }))
                         }));
 
@@ -89,7 +90,7 @@ const MyPlan: React.FC = () => {
         };
 
         fetchPlan();
-    }, [targetAthleteId, session, API_BASE_URL]);
+    }, [targetAthleteId, session]);
 
     const handleMoveDay = (index: number, direction: 'left' | 'right') => {
         setWorkoutDays(prevDays => {
@@ -116,11 +117,21 @@ const MyPlan: React.FC = () => {
         }));
     };
 
+    const scrollCarousel = useCallback((direction: number) => {
+        if (carouselRef.current) {
+            const cardElement = carouselRef.current.querySelector('.day-card') as HTMLElement;
+            if (cardElement) {
+                const cardWidthWithGap = cardElement.offsetWidth + 20;
+                carouselRef.current.scrollBy({left: direction * cardWidthWithGap, behavior: 'smooth'});
+            }
+        }
+    }, []);
+
     const handleSaveNewExercise = (dayId: string) => {
         if (!newExercise.name.trim()) return;
 
         const exerciseToAdd: ExerciseRecord = {
-            id: `e${Date.now()}`,
+            id: `e${crypto.randomUUID()}`,
             name: newExercise.name,
             sets: Number(newExercise.sets) || 0,
             reps: newExercise.reps || '0',
@@ -139,14 +150,16 @@ const MyPlan: React.FC = () => {
     };
 
     const handleAddDay = () => {
-        const newDayNumber = workoutDays.length + 1;
-        setWorkoutDays([...workoutDays, {
-            id: `d${Date.now()}`,
-            dayNumber: newDayNumber,
-            focus: 'Новий день',
-            isRestDay: false,
-            exercises: []
-        }]);
+        setWorkoutDays(prev => [
+            ...prev,
+            {
+                id: `d${crypto.randomUUID()}`,
+                dayNumber: prev.length + 1,
+                focus: 'Новий день',
+                isRestDay: false,
+                exercises: []
+            }
+        ]);
         setTimeout(() => scrollCarousel(1), 100);
     };
 
@@ -221,16 +234,6 @@ const MyPlan: React.FC = () => {
         }
     };
 
-    const scrollCarousel = (direction: number) => {
-        if (carouselRef.current) {
-            const cardElement = carouselRef.current.querySelector('.day-card') as HTMLElement;
-            if (cardElement) {
-                const cardWidthWithGap = cardElement.offsetWidth + 20;
-                carouselRef.current.scrollBy({left: direction * cardWidthWithGap, behavior: 'smooth'});
-            }
-        }
-    };
-
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (isEditing) return;
@@ -239,7 +242,7 @@ const MyPlan: React.FC = () => {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isEditing]);
+    }, [isEditing, scrollCarousel]);
 
     const handleMouseDown = (e: React.MouseEvent) => {
         if (!carouselRef.current || isEditing) return;

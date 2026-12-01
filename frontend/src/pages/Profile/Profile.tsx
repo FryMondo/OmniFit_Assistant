@@ -1,6 +1,13 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {
+    AthleteMetricsDto,
+    CoachRelationDto,
+    GymMembershipDto,
+    UserRole
+} from '../../types/api';
 import './Profile.css';
 
 interface UserProfile {
@@ -25,7 +32,6 @@ interface GymInfo {
 const Profile: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [activeTab, setActiveTab] = useState<'metrics' | 'network' | 'settings'>('metrics');
 
@@ -67,7 +73,7 @@ const Profile: React.FC = () => {
                 }
 
                 const metricsRes = await fetch(`${API_BASE_URL}/metrics/${user.id}`, {headers});
-                let metrics: any = {};
+                let metrics: AthleteMetricsDto = {};
                 if (metricsRes.ok) {
                     metrics = await metricsRes.json();
                 }
@@ -89,17 +95,17 @@ const Profile: React.FC = () => {
                     const relationsRes = await fetch(`${API_BASE_URL}/relations/${roleEndpoint}`, {headers});
 
                     if (relationsRes.ok) {
-                        const relationsData = await relationsRes.json();
+                        const relationsData: CoachRelationDto[] = await relationsRes.json();
 
                         const formattedRelations: ConnectionRequest[] = await Promise.all(
-                            relationsData.map(async (rel: any) => {
+                            relationsData.map(async (rel) => {
                                 const target = user.role === 'athlete' ? rel.coach : rel.athlete;
-                                const targetId = target?.id || (user.role === 'athlete' ? rel.coach_id : rel.athlete_id);
+                                const targetId = target?.id || (user.role === 'athlete' ? rel.coach_id : rel.athlete_id) || '';
 
                                 let fName = target?.first_name || target?.profiles?.first_name || 'Ім\'я';
                                 let lName = target?.last_name || target?.profiles?.last_name || 'Невідомо';
                                 let uname = target?.username || 'user';
-                                let urole = target?.role || (user.role === 'athlete' ? 'coach' : 'athlete');
+                                let urole: UserRole = target?.role || (user.role === 'athlete' ? 'coach' : 'athlete');
 
                                 if ((fName === 'Ім\'я' || lName === 'Невідомо') && targetId) {
                                     try {
@@ -137,10 +143,10 @@ const Profile: React.FC = () => {
 
                 const membershipsRes = await fetch(`${API_BASE_URL}/memberships/user/${user.id}`, {headers});
                 if (membershipsRes.ok) {
-                    const membershipsData = await membershipsRes.json();
-                    const activeMemberships = membershipsData.filter((m: any) => m.status === 'active');
+                    const membershipsData: GymMembershipDto[] = await membershipsRes.json();
+                    const activeMemberships = membershipsData.filter((m) => m.status === 'active');
 
-                    const gymsList = await Promise.all(activeMemberships.map(async (m: any) => {
+                    const gymsList = await Promise.all(activeMemberships.map(async (m) => {
                         if (m.gyms) return {id: m.gym_id, name: m.gyms.name};
 
                         try {
@@ -166,7 +172,7 @@ const Profile: React.FC = () => {
         };
 
         fetchAllData();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -255,6 +261,7 @@ const Profile: React.FC = () => {
                 setSearchError('Користувача з таким @username не знайдено.');
             }
         } catch (error) {
+            console.error("Помилка пошуку користувача:", error);
             setSearchError('Помилка сервера під час пошуку.');
         }
     };
@@ -299,6 +306,7 @@ const Profile: React.FC = () => {
                 throw new Error('Помилка створення заявки');
             }
         } catch (error) {
+            console.error("Помилка створення заявки:", error);
             alert("Не вдалося відправити заявку. Можливо, вона вже існує.");
         }
     };
@@ -313,6 +321,7 @@ const Profile: React.FC = () => {
             setPendingRequests(prev => prev.filter(req => req.id !== id));
             setActiveConnections(prev => prev.filter(conn => conn.id !== id));
         } catch (error) {
+            console.error("Помилка видалення зв'язку:", error);
             alert("Помилка при видаленні зв'язку.");
         }
     };

@@ -1,6 +1,8 @@
 import React, {useState, useEffect} from 'react';
 import {useParams, useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {GymEquipmentDto, GymMembershipDto} from '../../types/api';
 import './GymDetails.css';
 
 interface DaySchedule {
@@ -51,7 +53,6 @@ const GymDetails: React.FC = () => {
     const {id} = useParams<{ id: string }>();
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [gymData, setGymData] = useState<GymFullData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -81,17 +82,17 @@ const GymDetails: React.FC = () => {
                 const gym = await gymRes.json();
 
                 const eqRes = await fetch(`${API_BASE_URL}/equipment/gym/${id}`, {headers});
-                const equipmentData = eqRes.ok ? await eqRes.json() : [];
-                const equipmentList = equipmentData.map((e: any) => e.equipment_name);
+                const equipmentData: GymEquipmentDto[] = eqRes.ok ? await eqRes.json() : [];
+                const equipmentList = equipmentData.map((e) => e.equipment_name);
 
                 const membersRes = await fetch(`${API_BASE_URL}/memberships/gym/${id}`, {headers});
                 let trainersList: Trainer[] = [];
                 if (membersRes.ok) {
-                    const members = await membersRes.json();
-                    const staff = members.filter((m: any) => m.user_type === 'staff' && m.status === 'active');
+                    const members: GymMembershipDto[] = await membersRes.json();
+                    const staff = members.filter((m) => m.user_type === 'staff' && m.status === 'active');
 
                     trainersList = await Promise.all(
-                        staff.map(async (s: any) => {
+                        staff.map(async (s) => {
                             let name = s.profiles ? `${s.profiles.first_name} ${s.profiles.last_name}` : 'Тренер залу';
                             let specialization = s.profiles?.specialization || 'Фітнес інструктор';
 
@@ -119,8 +120,8 @@ const GymDetails: React.FC = () => {
 
                 const userGymsRes = await fetch(`${API_BASE_URL}/memberships/user/${user.id}`, {headers});
                 if (userGymsRes.ok) {
-                    const userGyms = await userGymsRes.json();
-                    const currentMembership = userGyms.find((m: any) => m.gym_id === id);
+                    const userGyms: GymMembershipDto[] = await userGymsRes.json();
+                    const currentMembership = userGyms.find((m) => m.gym_id === id);
                     if (currentMembership) {
                         setMembershipStatus(currentMembership.status);
                     }
@@ -157,7 +158,7 @@ const GymDetails: React.FC = () => {
         };
 
         fetchAllData();
-    }, [id, user, session, API_BASE_URL]);
+    }, [id, user, session]);
 
     const isGymOpenNow = (schedule: DaySchedule | undefined): boolean => {
         if (!schedule || !schedule.isOpen || !schedule.openTime || !schedule.closeTime) return false;

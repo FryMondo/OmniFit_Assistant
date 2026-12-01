@@ -1,6 +1,7 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
 import './Gyms.css';
 
 export interface DaySchedule {
@@ -45,7 +46,6 @@ const defaultSchedule: GymSchedule = {
 const Gyms: React.FC = () => {
     const navigate = useNavigate();
     const {session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [allGyms, setAllGyms] = useState<Gym[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -76,7 +76,7 @@ const Gyms: React.FC = () => {
         };
 
         fetchGyms();
-    }, [session, API_BASE_URL]);
+    }, [session]);
 
     useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 60000);
