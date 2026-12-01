@@ -1,103 +1,151 @@
-import {Router} from 'express';
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.middleware';
 import {
     createGym,
     getAllGyms,
     getGymById,
     updateGym,
-    deleteGym
+    deleteGym,
+    type Gym,
 } from '../services/db/gyms.service';
 
 const router = Router();
 
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
     try {
-        const gymData = req.body;
-
-        if (!gymData.manager_id || !gymData.name) {
-            return res.status(400).json({error: 'manager_id та name є обов\'язковими'});
+        if (!req.user || req.user.role !== 'manager') {
+            return res.status(403).json({ error: 'Лише менеджер залу може виконувати цю дію' });
         }
 
-        if (!gymData.schedule) {
-            gymData.schedule = {};
+        const body = req.body ?? {};
+        if (body.manager_id && body.manager_id !== req.user.id) {
+            return res.status(403).json({ error: 'Ви не можете створювати зал від імені іншого менеджера' });
         }
+
+        if (typeof body.name !== 'string' || !body.name.trim()) {
+            return res.status(400).json({ error: 'name є обов\'язковим' });
+        }
+
+        const gymData: Omit<Gym, 'id' | 'created_at' | 'total_score' | 'total_votes'> = {
+            manager_id: req.user.id,
+            name: body.name.trim(),
+            address: typeof body.address === 'string' ? body.address : null,
+            description: typeof body.description === 'string' ? body.description : null,
+            schedule: body.schedule && typeof body.schedule === 'object' ? body.schedule : {},
+        };
 
         const newGym = await createGym(gymData);
 
         if (!newGym) {
-            return res.status(400).json({error: 'Не вдалося створити зал'});
+            return res.status(400).json({ error: 'Не вдалося створити зал' });
         }
 
         res.status(201).json(newGym);
     } catch (error) {
-        console.error("Route Error (Create Gym):", error);
-        res.status(500).json({error: 'Internal server error'});
+        console.error('Route Error (Create Gym):', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-router.get('/', async (req, res) => {
+router.get('/', async (_req, res) => {
     try {
         const gyms = await getAllGyms();
         res.json(gyms);
     } catch (error) {
-        console.error("Route Error (Get Gyms):", error);
-        res.status(500).json({error: 'Internal server error'});
+        console.error('Route Error (Get Gyms):', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 
 router.get('/:id', async (req, res) => {
     try {
-        const {id} = req.params;
+        const { id } = req.params;
         const gym = await getGymById(id);
 
         if (!gym) {
-            return res.status(404).json({error: 'Зал не знайдено'});
+            return res.status(404).json({ error: 'Зал не знайдено' });
         }
 
         res.json(gym);
     } catch (error) {
-        console.error("Route Error (Get Gym By Id):", error);
-        res.status(500).json({error: 'Internal server error'});
+        console.error('Route Error (Get Gym By Id):', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAuth, async (req, res) => {
     try {
-        const {id} = req.params;
-        const updates = req.body;
-
-        if (updates.total_score !== undefined) {
-            delete updates.total_score;
+        if (!req.user || req.user.role !== 'manager') {
+            return res.status(403).json({ error: 'Лише менеджер залу може виконувати цю дію' });
         }
-        if (updates.total_votes !== undefined) {
-            delete updates.total_votes;
+
+        const id = String(req.params.id);
+        const existingGym = await getGymById(id);
+
+        if (!existingGym) {
+            return res.status(404).json({ error: 'Зал не знайдено' });
+        }
+
+        if (existingGym.manager_id !== req.user.id) {
+            return res.status(403).json({ error: 'Ви не є власником цього залу' });
+        }
+
+        const body = req.body ?? {};
+        const updates: Partial<Omit<Gym, 'id' | 'manager_id' | 'created_at'>> = {};
+
+        if (typeof body.name === 'string') {
+            updates.name = body.name;
+        }
+        if (typeof body.address === 'string' || body.address === null) {
+            updates.address = body.address;
+        }
+        if (typeof body.description === 'string' || body.description === null) {
+            updates.description = body.description;
+        }
+        if (body.schedule && typeof body.schedule === 'object') {
+            updates.schedule = body.schedule;
         }
 
         const updatedGym = await updateGym(id, updates);
 
         if (!updatedGym) {
-            return res.status(400).json({error: 'Не вдалося оновити зал'});
+            return res.status(400).json({ error: 'Не вдалося оновити зал' });
         }
 
         res.json(updatedGym);
     } catch (error) {
-        console.error("Route Error (Update Gym):", error);
-        res.status(500).json({error: 'Internal server error'});
+        console.error('Route Error (Update Gym):', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
     try {
-        const {id} = req.params;
+        if (!req.user || req.user.role !== 'manager') {
+            return res.status(403).json({ error: 'Лише менеджер залу може виконувати цю дію' });
+        }
+
+        const id = String(req.params.id);
+        const existingGym = await getGymById(id);
+
+        if (!existingGym) {
+            return res.status(404).json({ error: 'Зал не знайдено' });
+        }
+
+        if (existingGym.manager_id !== req.user.id) {
+            return res.status(403).json({ error: 'Ви не є власником цього залу' });
+        }
+
         const success = await deleteGym(id);
 
         if (!success) {
-            return res.status(400).json({error: 'Не вдалося видалити зал'});
+            return res.status(400).json({ error: 'Не вдалося видалити зал' });
         }
 
-        res.json({message: 'Зал успішно видалено'});
+        res.json({ message: 'Зал успішно видалено' });
     } catch (error) {
-        console.error("Route Error (Delete Gym):", error);
-        res.status(500).json({error: 'Internal server error'});
+        console.error('Route Error (Delete Gym):', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 
