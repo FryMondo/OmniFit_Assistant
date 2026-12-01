@@ -1,9 +1,7 @@
 import {GoogleGenerativeAI, SchemaType, ResponseSchema} from "@google/generative-ai";
-import * as dotenv from "dotenv";
 import * as fs from "fs";
 import * as path from "path";
-
-dotenv.config();
+import {env} from "./env";
 
 const nutritionSchema: ResponseSchema = {
     type: SchemaType.OBJECT,
@@ -143,7 +141,7 @@ const fitnessInputSchema: ResponseSchema = {
     required: ["goal", "experience_level", "days_per_week", "location", "injuries", "is_valid_fitness_query"]
 };
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY as string);
+const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
 
 const nutritionInstructionText = fs.readFileSync(
     path.join(__dirname, "../prompts/calories_voice_instructions.txt"),

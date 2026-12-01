@@ -1,9 +1,7 @@
 import axios from 'axios';
-import * as dotenv from 'dotenv';
+import {env} from '../config/env';
 
-dotenv.config();
-
-const CALORIE_NINJAS_KEY = process.env.CALORIE_NINJAS_KEY as string;
+const CALORIE_NINJAS_KEY = env.CALORIE_NINJAS_KEY;
 
 export interface NutritionalInfo {
     name: string;

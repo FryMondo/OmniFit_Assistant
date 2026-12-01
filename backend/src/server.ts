@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+import { env } from './config/env';
 import express from 'express';
 import cors from 'cors';
 
@@ -15,12 +15,16 @@ import exerciseLogRotes from "./routes/exercise_logs.routes";
 import authRoutes from "./routes/auth.routes";
 import gymReviewsRoutes from "./routes/gym_reviews.routes";
 
-dotenv.config();
-
 const app = express();
-const PORT = 5000;
+const PORT = env.PORT;
 
-app.use(cors());
+const corsOrigins = env.CORS_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+app.use(cors({
+    origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins,
+}));
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);

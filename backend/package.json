@@ -2,11 +2,12 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
-    "test": "jest",
-    "build": "tsc && cp -r src/prompts dist/",
-    "start": "node dist/server.js"
+    "dev": "ts-node src/server.ts",
+    "build": "tsc && node -e \"require('fs').cpSync('src/prompts', 'dist/prompts', { recursive: true })\"",
+    "start": "node dist/server.js",
+    "test": "jest"
   },
   "keywords": [],
   "author": "",
