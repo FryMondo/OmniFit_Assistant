@@ -1,0 +1,2127 @@
+openapi: 3.1.0
+info:
+  title: OmniFit Assistant API
+  version: 1.0.0
+  description: |
+    REST API for **OmniFit Assistant** — a B2B2C AI-powered fitness, nutrition tracking,
+    coaching CRM, and gym equipment management platform built with Node.js, Express 5,
+    TypeScript, Supabase (PostgreSQL + Auth), Google Gemini API, and CalorieNinjas API.
+
+    ### Authentication
+    Protected endpoints require a Supabase-issued JWT in the `Authorization` header:
+    `Authorization: Bearer <access_token>`.
+
+    ### Rate Limiting
+    - Global `/api/*` routes: **120 requests / 15 minutes** per IP
+    - Auth routes (`/api/auth/*`): **20 requests / 15 minutes** per IP
+    - AI endpoints (`POST /api/workouts/generate`, `POST /api/nutrition/calculate`): **20 requests / 15 minutes** per IP
+  contact:
+    name: Roman Ptachyk
+    url: https://github.com/FryMondo/OmniFit_Assistant
+  license:
+    name: ISC
+
+servers:
+  - url: http://localhost:5000
+    description: Local Express backend server
+  - url: http://localhost:8080
+    description: Docker Compose frontend Nginx reverse proxy (note health routes are exposed at /api/health/live and /api/health/ready)
+
+tags:
+  - name: Health
+    description: Liveness and readiness probes for Docker and monitoring
+  - name: Auth
+    description: Registration and authentication via Supabase Auth
+  - name: Profiles
+    description: User profile lookup and self-service updates
+  - name: Athlete Metrics
+    description: Biometrics, fitness goals, injuries, and Mifflin-St Jeor macro targets
+  - name: Nutrition
+    description: AI speech/text nutrition parsing (Gemini + CalorieNinjas) and daily food logs
+  - name: Custom Meals
+    description: Athlete-private reusable recipes and meal templates
+  - name: Workouts
+    description: AI workout plan generation (Gemini) and training split CRUD
+  - name: Exercise Logs
+    description: Strength performance logging and personal record progression
+  - name: Gyms
+    description: Fitness center directory and manager facility administration
+  - name: Gym Equipment
+    description: Facility equipment inventory and repair status tracking
+  - name: Gym Memberships
+    description: Client memberships and coach staff applications for gyms
+  - name: Coach-Athlete Relations
+    description: Coach-athlete mentoring requests and active roster management
+  - name: Gym Reviews
+    description: 1-to-5 star facility ratings
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase Auth access token returned by POST /api/auth/login
+
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AthleteIdParam:
+      name: athleteId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    GymIdParam:
+      name: gymId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request payload or validation failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, or expired Bearer JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Необхідна авторизація
+    Forbidden:
+      description: Authenticated user lacks role or ownership permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Conflict with an existing record
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Забагато запитів. Спробуйте пізніше.
+    InternalServerError:
+      description: Unexpected internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Internal server error
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    HealthStatus:
+      type: object
+      required: [status, uptime]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        uptime:
+          type: number
+          description: Server process uptime in seconds
+
+    HealthError:
+      type: object
+      required: [status, dependency]
+      properties:
+        status:
+          type: string
+          enum: [error]
+        dependency:
+          type: string
+          example: supabase
+
+    UserRole:
+      type: string
+      enum: [athlete, coach, manager]
+
+    RelationStatus:
+      type: string
+      enum: [pending, active, rejected]
+
+    RegisterRequest:
+      type: object
+      required: [email, password, username, first_name, last_name, role]
+      properties:
+        email:
+          type: string
+          format: email
+          example: athlete@example.com
+        password:
+          type: string
+          minLength: 6
+          example: StrongPass123
+        username:
+          type: string
+          example: ivan_f
+        first_name:
+          type: string
+          example: Ivan
+        last_name:
+          type: string
+          example: Franko
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: athlete@example.com
+        password:
+          type: string
+          example: StrongPass123
+
+    Profile:
+      type: object
+      required: [id, username, role, first_name, last_name, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        first_name:
+          type: string
+        last_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ProfileUpdateRequest:
+      type: object
+      description: Only whitelisted profile fields are accepted; role changes are ignored.
+      properties:
+        username:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type: string
+
+    AthleteMetrics:
+      type: object
+      required: [athlete_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        gender:
+          type: [string, 'null']
+          enum: [male, female, null]
+        date_of_birth:
+          type: [string, 'null']
+          format: date
+        weight_kg:
+          type: [number, 'null']
+        height_cm:
+          type: [number, 'null']
+        experience_level:
+          type: [string, 'null']
+          enum: [beginner, intermediate, advanced, null]
+        injuries:
+          type: [array, 'null']
+          items:
+            type: string
+        goal:
+          type: [string, 'null']
+          description: Goal identifier (lose, maintain, gain, weight_loss, muscle_gain, strength, endurance)
+        target_calories:
+          type: [number, 'null']
+        target_protein:
+          type: [number, 'null']
+        target_fat:
+          type: [number, 'null']
+        target_carbs:
+          type: [number, 'null']
+        updated_at:
+          type: string
+          format: date-time
+
+    AthleteMetricsUpsertRequest:
+      type: object
+      description: When activity, goal, gender, date_of_birth, weight_kg, and height_cm are all provided, target macros are automatically calculated via Mifflin-St Jeor.
+      properties:
+        gender:
+          type: string
+          enum: [male, female]
+        date_of_birth:
+          type: string
+          format: date
+          example: '2003-02-01'
+        weight_kg:
+          type: number
+          example: 75
+        height_cm:
+          type: number
+          example: 173
+        activity:
+          type: number
+          description: Activity multiplier (e.g., 1.2 to 1.725)
+          example: 1.55
+        goal:
+          type: string
+          enum: [lose, maintain, gain, weight_loss, muscle_gain, strength, endurance]
+        experience_level:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        injuries:
+          type: array
+          items:
+            type: string
+
+    CalculatedFoodItem:
+      type: object
+      required: [original_name, amount, unit, calories, protein_g, fat_g, carbs_g]
+      properties:
+        original_name:
+          type: string
+          example: boiled buckwheat
+        amount:
+          type: number
+          example: 200
+        unit:
+          type: string
+          example: g
+        calories:
+          type: number
+          example: 185.1
+        protein_g:
+          type: number
+          example: 6.8
+        fat_g:
+          type: number
+          example: 1.2
+        carbs_g:
+          type: number
+          example: 40.2
+
+    NutritionSummary:
+      type: object
+      required: [intent, custom_meal_name, items, totals, errors]
+      properties:
+        intent:
+          type: string
+          enum: [log_meal, create_custom_meal]
+        custom_meal_name:
+          type: [string, 'null']
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalculatedFoodItem'
+        totals:
+          type: object
+          required: [calories, protein_g, fat_g, carbs_g]
+          properties:
+            calories:
+              type: number
+            protein_g:
+              type: number
+            fat_g:
+              type: number
+            carbs_g:
+              type: number
+        errors:
+          type: array
+          items:
+            type: string
+
+    NutritionLog:
+      type: object
+      required: [id, athlete_id, meal_data, total_calories, logged_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        meal_category:
+          type: [string, 'null']
+          enum: [breakfast, lunch, dinner, snack, null]
+        meal_data:
+          type: object
+          properties:
+            original_name:
+              type: string
+            amount:
+              type: number
+            unit:
+              type: string
+            protein_g:
+              type: number
+            fat_g:
+              type: number
+            carbs_g:
+              type: number
+        total_calories:
+          type: number
+        logged_at:
+          type: string
+          format: date-time
+
+    CustomMeal:
+      type: object
+      required: [athlete_id, name, ingredients, total_calories, total_protein, total_fat, total_carbs]
+      properties:
+        id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Protein Oatmeal
+        ingredients:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        total_calories:
+          type: number
+        total_protein:
+          type: number
+        total_fat:
+          type: number
+        total_carbs:
+          type: number
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    WorkoutExercise:
+      type: object
+      required: [exercise_name, sets, reps, rest_seconds]
+      properties:
+        exercise_name:
+          type: string
+          example: Bench Press
+        sets:
+          type: integer
+          example: 3
+        reps:
+          type: string
+          example: 8-12
+        rest_seconds:
+          type: integer
+          example: 180
+
+    TrainingDay:
+      type: object
+      required: [day_number, focus, exercises]
+      properties:
+        day_number:
+          type: integer
+          example: 1
+        focus:
+          type: string
+          example: Full Body
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkoutExercise'
+
+    FitnessPlanResponse:
+      type: object
+      required: [plan_name, days]
+      properties:
+        plan_name:
+          type: string
+          enum:
+            - Split
+            - Full Body
+            - Push/Pull/Legs
+            - Upper/Lower Split
+            - Circuit Training
+            - High-intensity interval training
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainingDay'
+
+    Workout:
+      type: object
+      required: [id, athlete_id, plan_name, workout_data, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        plan_name:
+          type: string
+        workout_data:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+
+    ExerciseLog:
+      type: object
+      required: [athlete_id, exercise_name, reps]
+      properties:
+        id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        exercise_name:
+          type: string
+          example: Bench Press
+        weight_kg:
+          type: [number, 'null']
+          example: 100
+        reps:
+          type: integer
+          example: 1
+        performed_at:
+          type: string
+          format: date-time
+
+    DaySchedule:
+      type: object
+      required: [isOpen, openTime, closeTime]
+      properties:
+        isOpen:
+          type: boolean
+        openTime:
+          type: [string, 'null']
+          example: '08:00'
+        closeTime:
+          type: [string, 'null']
+          example: '22:00'
+
+    GymSchedule:
+      type: object
+      properties:
+        monday:
+          $ref: '#/components/schemas/DaySchedule'
+        tuesday:
+          $ref: '#/components/schemas/DaySchedule'
+        wednesday:
+          $ref: '#/components/schemas/DaySchedule'
+        thursday:
+          $ref: '#/components/schemas/DaySchedule'
+        friday:
+          $ref: '#/components/schemas/DaySchedule'
+        saturday:
+          $ref: '#/components/schemas/DaySchedule'
+        sunday:
+          $ref: '#/components/schemas/DaySchedule'
+
+    Gym:
+      type: object
+      required: [id, manager_id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        manager_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: IronWorks 24/7
+        address:
+          type: [string, 'null']
+          example: Dnipro, Dmytra Yavornytskoho Ave, 50
+        description:
+          type: [string, 'null']
+        total_score:
+          type: integer
+        total_votes:
+          type: integer
+        schedule:
+          $ref: '#/components/schemas/GymSchedule'
+        created_at:
+          type: string
+          format: date-time
+
+    GymEquipment:
+      type: object
+      required: [gym_id, equipment_name, quantity, is_available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        gym_id:
+          type: string
+          format: uuid
+        equipment_name:
+          type: string
+          example: Smith Machine
+        quantity:
+          type: integer
+          default: 1
+        is_available:
+          type: boolean
+          default: true
+        updated_at:
+          type: string
+          format: date-time
+
+    GymMembership:
+      type: object
+      required: [gym_id, user_id, user_type, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        gym_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        user_type:
+          type: string
+          enum: [staff, client]
+        status:
+          $ref: '#/components/schemas/RelationStatus'
+        joined_at:
+          type: string
+          format: date-time
+
+    CoachAthleteRelation:
+      type: object
+      required: [coach_id, athlete_id, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        coach_id:
+          type: string
+          format: uuid
+        athlete_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RelationStatus'
+        created_at:
+          type: string
+          format: date-time
+
+    GymReview:
+      type: object
+      required: [gym_id, user_id, score]
+      properties:
+        id:
+          type: string
+          format: uuid
+        gym_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness probe alias
+      responses:
+        '200':
+          description: Service process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: Used by Docker HEALTHCHECK to confirm the HTTP server responds.
+      responses:
+        '200':
+          description: Service process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: Checks connectivity to Supabase PostgreSQL within a 3-second timeout.
+      responses:
+        '200':
+          description: Service and database dependency are ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: Supabase dependency is unreachable or timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthError'
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user account
+      description: Creates a user in Supabase Auth; a database trigger automatically inserts a row into `profiles`. Rate-limited to 20 requests / 15 min.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  user:
+                    type: object
+                    additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with email and password
+      description: Returns a Supabase Auth session containing `access_token` and `refresh_token`. Rate-limited to 20 requests / 15 min.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  session:
+                    type: object
+                    additionalProperties: true
+                  user:
+                    type: object
+                    additionalProperties: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/profiles/search/{username}:
+    get:
+      tags: [Profiles]
+      summary: Search user profile by exact username
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/profiles/{id}:
+    get:
+      tags: [Profiles]
+      summary: Get user profile by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Profile record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Profiles]
+      summary: Update own profile (whitelisted fields only)
+      description: Authenticated users may only update their own profile (`username`, `first_name`, `last_name`). Attempting to modify another user returns `403`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/metrics/{athleteId}:
+    get:
+      tags: [Athlete Metrics]
+      summary: Get biometrics and macro targets for an athlete
+      description: Accessible to the athlete themselves or their active coach.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Athlete metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteMetrics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Athlete Metrics]
+      summary: Create or update athlete biometrics and recalculate daily macros
+      description: Accessible to the athlete themselves or their active coach. Automatically recalculates BMR/TDEE/macros via Mifflin-St Jeor when full biometric fields and `activity` + `goal` are provided.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AthleteMetricsUpsertRequest'
+      responses:
+        '200':
+          description: Saved athlete metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AthleteMetrics'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/nutrition/calculate:
+    post:
+      tags: [Nutrition]
+      summary: Parse free-form text/voice meal description into calories and macros
+      description: Uses Google Gemini API to extract products/weights (aware of the athlete's saved custom meals) and CalorieNinjas API (USDA) to calculate P/F/C and calories. Rate-limited to 20 requests / 15 min.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, athlete_id]
+              properties:
+                text:
+                  type: string
+                  example: 200 грамів вареної курки та 150 грамів гречки
+                athlete_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Parsed food items and macronutrient totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NutritionSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/nutrition:
+    post:
+      tags: [Nutrition]
+      summary: Save parsed food items as nutrition logs
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [athlete_id, items]
+              properties:
+                athlete_id:
+                  type: string
+                  format: uuid
+                meal_category:
+                  type: [string, 'null']
+                  enum: [breakfast, lunch, dinner, snack, null]
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CalculatedFoodItem'
+      responses:
+        '201':
+          description: Created nutrition log records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NutritionLog'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/nutrition/athlete/{athleteId}:
+    get:
+      tags: [Nutrition]
+      summary: List all nutrition logs for an athlete
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Athlete nutrition logs ordered by `logged_at` descending
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NutritionLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/nutrition/{id}:
+    get:
+      tags: [Nutrition]
+      summary: Get a single nutrition log by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Nutrition log record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NutritionLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Nutrition]
+      summary: Delete a nutrition log by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Log deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/custom-meals:
+    post:
+      tags: [Custom Meals]
+      summary: Create a private custom meal/recipe
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomMeal'
+      responses:
+        '201':
+          description: Created custom meal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomMeal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/custom-meals/athlete/{athleteId}:
+    get:
+      tags: [Custom Meals]
+      summary: List custom meals for an athlete
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Athlete custom meals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CustomMeal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/custom-meals/{id}:
+    get:
+      tags: [Custom Meals]
+      summary: Get a custom meal by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Custom meal record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomMeal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Custom Meals]
+      summary: Update a custom meal
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomMeal'
+      responses:
+        '200':
+          description: Updated custom meal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomMeal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Custom Meals]
+      summary: Delete a custom meal
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Custom meal deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/workouts/generate:
+    post:
+      tags: [Workouts]
+      summary: Generate an AI workout plan from natural-language text or voice transcript
+      description: |
+        Two-stage Google Gemini pipeline:
+        1. Parses natural language into structured `FitnessInput` and enforces safety checks (`INVALID_FITNESS_QUERY`, `MISSING_INJURY_INFO`).
+        2. Generates a structured JSON workout split adapted to goal, experience, available equipment, and injuries.
+        Rate-limited to 20 requests / 15 min.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  example: Створи план для набору маси на 3 дні в залі. Досвід середній. Травм немає.
+      responses:
+        '200':
+          description: Generated workout plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FitnessPlanResponse'
+        '400':
+          description: Missing text, unrelated query (`INVALID_FITNESS_QUERY`), or omitted injury disclosure (`MISSING_INJURY_INFO`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/workouts:
+    post:
+      tags: [Workouts]
+      summary: Save a workout plan for an athlete
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [athlete_id, plan_name, workout_data]
+              properties:
+                athlete_id:
+                  type: string
+                  format: uuid
+                plan_name:
+                  type: string
+                workout_data:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '201':
+          description: Saved workout plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/workouts/athlete/{athleteId}:
+    get:
+      tags: [Workouts]
+      summary: List saved workout plans for an athlete
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Athlete workout plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workout'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/workouts/{id}:
+    get:
+      tags: [Workouts]
+      summary: Get a workout plan by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Workout plan record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Workouts]
+      summary: Update a workout plan
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_name:
+                  type: string
+                workout_data:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: Updated workout plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Workouts]
+      summary: Delete a workout plan
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Workout plan deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/exercise-logs:
+    post:
+      tags: [Exercise Logs]
+      summary: Record an exercise performance / personal record
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExerciseLog'
+      responses:
+        '201':
+          description: Created exercise log
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseLog'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/exercise-logs/athlete/{athleteId}:
+    get:
+      tags: [Exercise Logs]
+      summary: List all exercise logs for an athlete
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Exercise log history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExerciseLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/exercise-logs/athlete/{athleteId}/progress/{exerciseName}:
+    get:
+      tags: [Exercise Logs]
+      summary: Get chronological progression for a specific exercise
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+        - name: exerciseName
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching exercise logs ordered chronologically
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExerciseLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/exercise-logs/{id}:
+    put:
+      tags: [Exercise Logs]
+      summary: Update an exercise log
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                exercise_name:
+                  type: string
+                weight_kg:
+                  type: [number, 'null']
+                reps:
+                  type: integer
+      responses:
+        '200':
+          description: Updated exercise log
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Exercise Logs]
+      summary: Delete an exercise log
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Exercise log deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/gyms:
+    get:
+      tags: [Gyms]
+      summary: List all registered gyms
+      responses:
+        '200':
+          description: Gym directory list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Gym'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Gyms]
+      summary: Register a new gym (manager only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                address:
+                  type: [string, 'null']
+                description:
+                  type: [string, 'null']
+                schedule:
+                  $ref: '#/components/schemas/GymSchedule'
+      responses:
+        '201':
+          description: Created gym
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gym'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/gyms/{id}:
+    get:
+      tags: [Gyms]
+      summary: Get gym details by ID
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Gym record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gym'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Gyms]
+      summary: Update gym profile or schedule (owning manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                address:
+                  type: [string, 'null']
+                description:
+                  type: [string, 'null']
+                schedule:
+                  $ref: '#/components/schemas/GymSchedule'
+      responses:
+        '200':
+          description: Updated gym
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gym'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Gyms]
+      summary: Delete a gym (owning manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Gym deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/equipment:
+    post:
+      tags: [Gym Equipment]
+      summary: Add equipment to a gym (owning manager only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym_id, equipment_name]
+              properties:
+                gym_id:
+                  type: string
+                  format: uuid
+                equipment_name:
+                  type: string
+                quantity:
+                  type: integer
+                  default: 1
+                is_available:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Equipment item created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymEquipment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/equipment/gym/{gymId}:
+    get:
+      tags: [Gym Equipment]
+      summary: List equipment inventory for a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GymIdParam'
+      responses:
+        '200':
+          description: Gym equipment list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GymEquipment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/equipment/{id}:
+    put:
+      tags: [Gym Equipment]
+      summary: Update equipment quantity or repair status (owning manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                equipment_name:
+                  type: string
+                quantity:
+                  type: integer
+                is_available:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated equipment item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymEquipment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Gym Equipment]
+      summary: Remove an equipment item (owning manager only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Equipment item deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/memberships:
+    post:
+      tags: [Gym Memberships]
+      summary: Join a gym as a client or apply as coaching staff
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym_id, user_id, user_type]
+              properties:
+                gym_id:
+                  type: string
+                  format: uuid
+                user_id:
+                  type: string
+                  format: uuid
+                user_type:
+                  type: string
+                  enum: [staff, client]
+                status:
+                  $ref: '#/components/schemas/RelationStatus'
+      responses:
+        '201':
+          description: Membership created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymMembership'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/gym/{gymId}:
+    get:
+      tags: [Gym Memberships]
+      summary: List all memberships for a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GymIdParam'
+      responses:
+        '200':
+          description: Gym memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GymMembership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/gym/{gymId}/requests:
+    get:
+      tags: [Gym Memberships]
+      summary: List pending coach staff applications for a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GymIdParam'
+      responses:
+        '200':
+          description: Pending staff requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GymMembership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/user/{userId}:
+    get:
+      tags: [Gym Memberships]
+      summary: List gyms associated with a user
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: User gym memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GymMembership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/{id}/type:
+    patch:
+      tags: [Gym Memberships]
+      summary: Update membership type (`staff` or `client`)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_type]
+              properties:
+                user_type:
+                  type: string
+                  enum: [staff, client]
+      responses:
+        '200':
+          description: Updated membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymMembership'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/{id}/status:
+    patch:
+      tags: [Gym Memberships]
+      summary: Approve, reject, or reset membership status
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/RelationStatus'
+      responses:
+        '200':
+          description: Updated membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymMembership'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/memberships/{id}:
+    delete:
+      tags: [Gym Memberships]
+      summary: Remove a user from a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Membership deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/relations:
+    post:
+      tags: [Coach-Athlete Relations]
+      summary: Send a coach-athlete mentoring request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [coach_id, athlete_id]
+              properties:
+                coach_id:
+                  type: string
+                  format: uuid
+                athlete_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Created mentoring request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachAthleteRelation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/relations/coach/{coachId}:
+    get:
+      tags: [Coach-Athlete Relations]
+      summary: List athletes connected to a coach
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coachId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Coach relations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CoachAthleteRelation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/relations/athlete/{athleteId}:
+    get:
+      tags: [Coach-Athlete Relations]
+      summary: List coaches connected to an athlete
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AthleteIdParam'
+      responses:
+        '200':
+          description: Athlete relations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CoachAthleteRelation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/relations/{id}/status:
+    patch:
+      tags: [Coach-Athlete Relations]
+      summary: Accept or reject a coach-athlete relation request
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  $ref: '#/components/schemas/RelationStatus'
+      responses:
+        '200':
+          description: Updated relation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoachAthleteRelation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/relations/{id}:
+    delete:
+      tags: [Coach-Athlete Relations]
+      summary: Remove a coach-athlete relation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Relation deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/gym-reviews:
+    post:
+      tags: [Gym Reviews]
+      summary: Submit a 1-to-5 star review for a gym
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gym_id, user_id, score]
+              properties:
+                gym_id:
+                  type: string
+                  format: uuid
+                user_id:
+                  type: string
+                  format: uuid
+                score:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '201':
+          description: Review submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GymReview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/gym-reviews/gym/{gym_id}:
+    get:
+      tags: [Gym Reviews]
+      summary: List all reviews for a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: gym_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Gym review list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GymReview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/gym-reviews/check/{gym_id}/{user_id}:
+    get:
+      tags: [Gym Reviews]
+      summary: Check whether a user has already rated a gym
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: gym_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Review check result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hasVoted]
+                properties:
+                  hasVoted:
+                    type: boolean
+                  score:
+                    type: integer
+                    minimum: 1
+                    maximum: 5
+        '401':
+          $ref: '#/components/responses/Unauthorized'

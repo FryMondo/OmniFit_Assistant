@@ -1,6 +1,8 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {GymDto, GymEquipmentDto, GymMembershipDto} from '../../types/api';
 import './ManagerDashboard.css';
 
 interface DaySchedule {
@@ -48,10 +50,9 @@ const dayLabels: Record<string, string> = {
 const ManagerDashboard: React.FC = () => {
     const navigate = useNavigate();
     const {user, session, logout} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [view, setView] = useState<'list' | 'details' | 'create'>('list');
-    const [myGyms, setMyGyms] = useState<any[]>([]);
+    const [myGyms, setMyGyms] = useState<GymDto[]>([]);
     const [selectedGymId, setSelectedGymId] = useState<string | null>(null);
 
     const [activeTab, setActiveTab] = useState<'main' | 'schedule' | 'equipment' | 'staff' | 'clients'>('main');
@@ -77,8 +78,8 @@ const ManagerDashboard: React.FC = () => {
                     headers: {'Authorization': `Bearer ${session.access_token}`}
                 });
                 if (res.ok) {
-                    const allGyms = await res.json();
-                    const managerGyms = allGyms.filter((g: any) => g.manager_id === user.id);
+                    const allGyms: GymDto[] = await res.json();
+                    const managerGyms = allGyms.filter((g) => g.manager_id === user.id);
                     setMyGyms(managerGyms);
                 }
             } catch (error) {
@@ -91,7 +92,7 @@ const ManagerDashboard: React.FC = () => {
         if (view === 'list') {
             fetchMyGyms();
         }
-    }, [user, session, view, API_BASE_URL]);
+    }, [user, session, view]);
 
     useEffect(() => {
         if (!selectedGymId || !session || view !== 'details') return;
@@ -119,21 +120,21 @@ const ManagerDashboard: React.FC = () => {
 
                 const eqRes = await fetch(`${API_BASE_URL}/equipment/gym/${selectedGymId}`, {headers});
                 if (eqRes.ok) {
-                    const eqData = await eqRes.json();
-                    setEquipment(eqData.map((e: any) => ({
+                    const eqData: GymEquipmentDto[] = await eqRes.json();
+                    setEquipment(eqData.map((e) => ({
                         id: e.id,
                         name: e.equipment_name,
                         quantity: e.quantity,
-                        isAvailable: e.is_available
+                        isAvailable: e.is_available ?? true
                     })));
                 }
 
                 const membersRes = await fetch(`${API_BASE_URL}/memberships/gym/${selectedGymId}`, {headers});
                 if (membersRes.ok) {
-                    const membersData = await membersRes.json();
+                    const membersData: GymMembershipDto[] = await membersRes.json();
 
                     const mappedMembers: MemberItem[] = await Promise.all(
-                        membersData.map(async (m: any) => {
+                        membersData.map(async (m) => {
                             let firstName = m.profiles?.first_name || 'Користувач';
                             let lastName = m.profiles?.last_name || '';
                             let specialization = m.profiles?.specialization || (m.user_type === 'staff' ? 'Тренер' : '');
@@ -164,8 +165,8 @@ const ManagerDashboard: React.FC = () => {
                         })
                     );
 
-                    setTrainers(mappedMembers.filter((m: any) => m.userType === 'staff'));
-                    setClients(mappedMembers.filter((m: any) => m.userType === 'client'));
+                    setTrainers(mappedMembers.filter((m) => m.userType === 'staff'));
+                    setClients(mappedMembers.filter((m) => m.userType === 'client'));
                 }
             } catch (error) {
                 console.error("Помилка завантаження деталей залу:", error);
@@ -175,7 +176,7 @@ const ManagerDashboard: React.FC = () => {
         };
 
         fetchGymDetails();
-    }, [selectedGymId, session, view, API_BASE_URL]);
+    }, [selectedGymId, session, view]);
 
     const activeTrainers = trainers.filter(t => t.status === 'active');
     const pendingStaffRequests = trainers.filter(t => t.status === 'pending');
@@ -257,8 +258,12 @@ const ManagerDashboard: React.FC = () => {
         }
     };
 
-    const handleScheduleChange = (day: string, field: keyof DaySchedule, value: any) => {
-        setSchedule({...schedule, [day]: {...schedule[day], [field]: value}});
+    const handleScheduleChange = <K extends keyof DaySchedule>(
+        day: string,
+        field: K,
+        value: DaySchedule[K]
+    ) => {
+        setSchedule(prev => ({...prev, [day]: {...prev[day], [field]: value}}));
     };
 
     const handleAddEquipment = async (e: React.FormEvent) => {

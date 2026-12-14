@@ -1,6 +1,9 @@
 import React, {useEffect, useState} from 'react';
 import {useParams, useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import {normalizeWorkoutData} from '../../types/api';
+import type {WorkoutDayDto, WorkoutExerciseDto, WorkoutPlanDataDto, WorkoutRecordDto} from '../../types/api';
 import './Workouts.css';
 
 import menuIcon from '../../assets/menu-icon.png';
@@ -20,26 +23,40 @@ interface Exercise {
     sets: WorkoutSet[];
 }
 
+const getRemainingSeconds = (key: string): number | null => {
+    const savedEndTime = localStorage.getItem(key);
+    if (!savedEndTime) return null;
+    const endTime = parseInt(savedEndTime, 10);
+    const remaining = Math.ceil((endTime - Date.now()) / 1000);
+    if (remaining > 0) return remaining;
+    localStorage.removeItem(key);
+    return null;
+};
+
+const startRestTimerStorage = (key: string, durationSeconds: number): number => {
+    const endTime = Date.now() + durationSeconds * 1000;
+    localStorage.setItem(key, endTime.toString());
+    return durationSeconds;
+};
+
 const Workouts: React.FC = () => {
     const {userId} = useParams<{ userId?: string }>();
     const navigate = useNavigate();
     const {user, session, logout} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const targetAthleteId = userId || user?.id;
     const isCoachView = !!userId;
+    const timerKey = targetAthleteId ? `workoutTimerEnd_${targetAthleteId}` : 'workoutTimerEnd_temp';
 
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [restTimer, setRestTimer] = useState<number | null>(null);
+    const [restTimer, setRestTimer] = useState<number | null>(() => (targetAthleteId ? getRemainingSeconds(timerKey) : null));
     const [expandedExercises, setExpandedExercises] = useState<string[]>([]);
 
     const [currentWorkoutId, setCurrentWorkoutId] = useState<string | null>(null);
-    const [fullWorkout, setFullWorkout] = useState<any>(null);
+    const [fullWorkout, setFullWorkout] = useState<WorkoutPlanDataDto | null>(null);
     const [programName, setProgramName] = useState('Немає активного плану');
 
     const [currentDayIndex, setCurrentDayIndex] = useState(0);
-
-    const timerKey = targetAthleteId ? `workoutTimerEnd_${targetAthleteId}` : 'workoutTimerEnd_temp';
 
     const getMonday = (d: Date) => {
         const date = new Date(d);
@@ -58,34 +75,39 @@ const Workouts: React.FC = () => {
                 });
 
                 if (res.ok) {
-                    const workouts = await res.json();
+                    const workouts: WorkoutRecordDto[] = await res.json();
 
                     if (workouts && workouts.length > 0) {
                         const latestPlan = workouts[workouts.length - 1];
                         setCurrentWorkoutId(latestPlan.id);
                         setProgramName(latestPlan.plan_name || 'Мій план тренувань');
 
-                        let data = latestPlan.workout_data;
-                        let daysArray = Array.isArray(data) ? data : (data.days || [data]);
+                        const normalized = normalizeWorkoutData(latestPlan.workout_data);
+                        const daysArray: WorkoutDayDto[] = normalized.days || [];
 
                         const now = new Date();
-                        const lastReset = data.last_progress_reset ? new Date(data.last_progress_reset) : new Date(0);
+                        const lastReset = normalized.last_progress_reset ? new Date(normalized.last_progress_reset) : new Date(0);
 
                         let needsReset = false;
-                        if (!data.last_progress_reset || getMonday(now) > getMonday(lastReset)) {
+                        if (!normalized.last_progress_reset || getMonday(now) > getMonday(lastReset)) {
                             needsReset = true;
                         }
 
+                        let finalData: WorkoutPlanDataDto = {...normalized, days: daysArray};
+
                         if (needsReset && !isCoachView) {
-                            daysArray = daysArray.map((day: any) => ({
+                            const resetDays: WorkoutDayDto[] = daysArray.map((day) => ({
                                 ...day,
-                                exercises: (day.exercises || []).map((ex: any) => ({
+                                exercises: (day.exercises || []).map((ex) => ({
                                     ...ex,
                                     completed_sets: []
                                 }))
                             }));
-                            data.last_progress_reset = now.toISOString();
-                            data.days = daysArray;
+                            finalData = {
+                                ...normalized,
+                                last_progress_reset: now.toISOString(),
+                                days: resetDays
+                            };
 
                             fetch(`${API_BASE_URL}/workouts/${latestPlan.id}`, {
                                 method: 'PUT',
@@ -93,11 +115,11 @@ const Workouts: React.FC = () => {
                                     'Content-Type': 'application/json',
                                     'Authorization': `Bearer ${session.access_token}`
                                 },
-                                body: JSON.stringify({plan_name: latestPlan.plan_name, workout_data: data})
+                                body: JSON.stringify({plan_name: latestPlan.plan_name, workout_data: finalData})
                             }).catch(e => console.error("Помилка автоскидання прогресу:", e));
                         }
 
-                        setFullWorkout(data);
+                        setFullWorkout(finalData);
                     }
                 }
             } catch (error) {
@@ -106,46 +128,19 @@ const Workouts: React.FC = () => {
         };
 
         fetchWorkout();
-    }, [targetAthleteId, session, API_BASE_URL, isCoachView]);
+    }, [targetAthleteId, session, isCoachView]);
+
+    const isTimerRunning = restTimer !== null && restTimer > 0;
 
     useEffect(() => {
-        if (!targetAthleteId) return;
-        const savedEndTime = localStorage.getItem(timerKey);
-        if (savedEndTime) {
-            const endTime = parseInt(savedEndTime, 10);
-            const now = Date.now();
-            if (endTime > now) {
-                setRestTimer(Math.ceil((endTime - now) / 1000));
-            } else {
-                localStorage.removeItem(timerKey);
-            }
-        }
-    }, [targetAthleteId, timerKey]);
+        if (!isTimerRunning) return;
 
-    useEffect(() => {
-        let interval: number;
-        if (restTimer !== null && restTimer > 0) {
-            interval = window.setInterval(() => {
-                const savedEndTime = localStorage.getItem(timerKey);
-                if (savedEndTime) {
-                    const endTime = parseInt(savedEndTime, 10);
-                    const now = Date.now();
-                    if (endTime > now) {
-                        setRestTimer(Math.ceil((endTime - now) / 1000));
-                    } else {
-                        setRestTimer(null);
-                        localStorage.removeItem(timerKey);
-                    }
-                } else {
-                    setRestTimer(null);
-                }
-            }, 1000);
-        } else if (restTimer === 0) {
-            setRestTimer(null);
-            localStorage.removeItem(timerKey);
-        }
+        const interval = window.setInterval(() => {
+            setRestTimer(getRemainingSeconds(timerKey));
+        }, 1000);
+
         return () => window.clearInterval(interval);
-    }, [restTimer, timerKey]);
+    }, [isTimerRunning, timerKey]);
 
     const skipTimer = () => {
         setRestTimer(null);
@@ -153,27 +148,34 @@ const Workouts: React.FC = () => {
     };
 
     const toggleSetComplete = async (_exerciseId: string, _setId: string, dbIndex: number, setIndex: number) => {
-        if (isCoachView) return;
+        if (isCoachView || !fullWorkout) return;
 
-        const newWorkout = {...fullWorkout};
-        const dayToUpdate = newWorkout.days ? newWorkout.days[currentDayIndex] : newWorkout[currentDayIndex];
-        const exToUpdate = dayToUpdate.exercises[dbIndex];
+        const existingDays = fullWorkout.days || [];
+        const targetDay = existingDays[currentDayIndex];
+        const targetExercise = targetDay?.exercises?.[dbIndex];
+        if (!targetDay || !targetExercise) return;
 
-        const numSets = parseInt(exToUpdate.sets) || 3;
-        if (!exToUpdate.completed_sets) {
-            exToUpdate.completed_sets = Array(numSets).fill(false);
-        }
+        const numSets = parseInt(String(targetExercise.sets ?? ''), 10) || 3;
+        const currentCompleted = targetExercise.completed_sets
+            ? [...targetExercise.completed_sets]
+            : Array<boolean>(numSets).fill(false);
 
-        const isCurrentlyCompleted = !!exToUpdate.completed_sets[setIndex];
-        exToUpdate.completed_sets[setIndex] = !isCurrentlyCompleted;
+        const isCurrentlyCompleted = !!currentCompleted[setIndex];
+        currentCompleted[setIndex] = !isCurrentlyCompleted;
+
+        const updatedExercises = (targetDay.exercises || []).map((ex, idx) =>
+            idx === dbIndex ? {...ex, completed_sets: currentCompleted} : ex
+        );
+        const updatedDays = existingDays.map((day, idx) =>
+            idx === currentDayIndex ? {...day, exercises: updatedExercises} : day
+        );
+        const newWorkout: WorkoutPlanDataDto = {...fullWorkout, days: updatedDays};
 
         setFullWorkout(newWorkout);
 
         if (!isCurrentlyCompleted) {
-            const duration = parseInt(exToUpdate.rest_seconds) || 60;
-            const endTime = Date.now() + duration * 1000;
-            localStorage.setItem(timerKey, endTime.toString());
-            setRestTimer(duration);
+            const duration = parseInt(String(targetExercise.rest_seconds ?? ''), 10) || 60;
+            setRestTimer(startRestTimerStorage(timerKey, duration));
         }
 
         if (currentWorkoutId && session) {
@@ -203,20 +205,20 @@ const Workouts: React.FC = () => {
         );
     };
 
-    const daysArray = fullWorkout?.days || (Array.isArray(fullWorkout) ? fullWorkout : []);
+    const daysArray = fullWorkout?.days || [];
     const currentDayData = daysArray[currentDayIndex];
 
     const dayFocus = currentDayData?.focus || `День ${currentDayData?.day_number || currentDayIndex + 1}`;
     const isRestDay = currentDayData?.is_rest_day === true || (!currentDayData?.exercises || currentDayData.exercises.length === 0);
 
-    const exercises: Exercise[] = (currentDayData?.exercises || []).map((ex: any, i: number) => {
-        const numSets = parseInt(ex.sets) || 3;
+    const exercises: Exercise[] = (currentDayData?.exercises || []).map((ex: WorkoutExerciseDto, i: number) => {
+        const numSets = parseInt(String(ex.sets ?? ''), 10) || 3;
         const completedSetsArr = ex.completed_sets || [];
         return {
             id: `backend_ex_${currentDayIndex}_${i}`,
             dbIndex: i,
             name: ex.exercise_name || ex.name || ex.exercise || 'Вправа',
-            rest_seconds: parseInt(ex.rest_seconds) || 60,
+            rest_seconds: parseInt(String(ex.rest_seconds ?? ''), 10) || 60,
             sets: Array.from({length: numSets}).map((_, j) => ({
                 id: `set_${currentDayIndex}_${i}_${j}`,
                 setIndex: j,

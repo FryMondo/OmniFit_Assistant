@@ -4,7 +4,7 @@ export interface NutritionLog {
     id?: string;
     athlete_id: string;
     meal_category: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null;
-    meal_data: any;
+    meal_data: Record<string, unknown>;
     total_calories: number;
     logged_at?: string;
 }

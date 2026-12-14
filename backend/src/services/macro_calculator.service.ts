@@ -39,15 +39,8 @@ export function calculateTargetMacros(
     let fPercent = 0.30;
     let cPercent = 0.45;
 
-    if (goal === 'lose') {
-        pPercent = 0.30;
-        fPercent = 0.30;
-        cPercent = 0.40;
-    } else if (goal === 'gain') {
-        pPercent = 0.20;
-        fPercent = 0.25;
-        cPercent = 0.55;
-    }
+    if (goal === 'lose') {pPercent = 0.30; fPercent = 0.30; cPercent = 0.40;}
+    else if (goal === 'gain') {pPercent = 0.20; fPercent = 0.25; cPercent = 0.55;}
 
     const protein = (targetCalories * pPercent) / 4;
     const fat = (targetCalories * fPercent) / 9;

@@ -24,6 +24,21 @@ export async function addEquipment(equipmentData: Omit<GymEquipment, 'id' | 'upd
     return data;
 }
 
+export async function getEquipmentById(equipmentId: string): Promise<GymEquipment | null> {
+    const { data, error } = await supabase
+        .from('gym_equipment')
+        .select('*')
+        .eq('id', equipmentId)
+        .single();
+
+    if (error) {
+        console.error(`Помилка отримання інвентарю ${equipmentId}:`, error.message);
+        return null;
+    }
+
+    return data;
+}
+
 export async function getEquipmentByGymId(gymId: string): Promise<GymEquipment[]> {
     const {data, error} = await supabase
         .from('gym_equipment')

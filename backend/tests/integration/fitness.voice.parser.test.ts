@@ -1,4 +1,4 @@
-import {parseFitnessVoiceInput} from "../src/services/fitness.service";
+import {parseFitnessVoiceInput} from "../../src/services/fitness.service";
 
 describe("parseFitnessVoiceInput - Голосовий процесор", () => {
     it("1. Повне введення (Я профі, хочу приріст сили. Буду займатись в залі 4 дні на тиждень. Травм немає, повністю здоровий.)", async () => {

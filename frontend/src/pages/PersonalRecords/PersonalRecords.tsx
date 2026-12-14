@@ -1,6 +1,8 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {ExerciseLogDto} from '../../types/api';
 import './PersonalRecords.css';
 
 import editIcon from '../../assets/edit-icon.svg';
@@ -17,7 +19,6 @@ interface RecordItem {
 const PersonalRecords: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [records, setRecords] = useState<RecordItem[]>([]);
 
@@ -37,9 +38,9 @@ const PersonalRecords: React.FC = () => {
                 });
 
                 if (res.ok) {
-                    const data = await res.json();
+                    const data: ExerciseLogDto[] = await res.json();
 
-                    const formattedRecords: RecordItem[] = data.map((log: any) => ({
+                    const formattedRecords: RecordItem[] = data.map((log) => ({
                         id: log.id,
                         exerciseName: log.exercise_name,
                         weight: log.weight_kg || 0,
@@ -55,7 +56,7 @@ const PersonalRecords: React.FC = () => {
         };
 
         fetchRecords();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     const handleCreateSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

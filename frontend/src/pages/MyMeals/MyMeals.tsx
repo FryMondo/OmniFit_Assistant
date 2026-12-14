@@ -1,6 +1,8 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import type {CustomMealDto} from '../../types/api';
 import './MyMeals.css';
 
 import editIcon from '../../assets/edit-icon.svg';
@@ -27,7 +29,7 @@ interface Meal {
 }
 
 interface IngredientInput {
-    id: number;
+    id: string;
     name: string;
     weight: string;
 }
@@ -35,7 +37,6 @@ interface IngredientInput {
 const MyMeals: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [meals, setMeals] = useState<Meal[]>([]);
 
@@ -45,7 +46,11 @@ const MyMeals: React.FC = () => {
     const [isCreating, setIsCreating] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const [newMealName, setNewMealName] = useState('');
-    const [ingredients, setIngredients] = useState<IngredientInput[]>([{id: Date.now(), name: '', weight: ''}]);
+    const [ingredients, setIngredients] = useState<IngredientInput[]>(() => [{
+        id: crypto.randomUUID(),
+        name: '',
+        weight: ''
+    }]);
 
     useEffect(() => {
         if (!user || !session) return;
@@ -57,8 +62,8 @@ const MyMeals: React.FC = () => {
                 });
 
                 if (res.ok) {
-                    const data = await res.json();
-                    const formattedMeals: Meal[] = data.map((meal: any) => ({
+                    const data: CustomMealDto[] = await res.json();
+                    const formattedMeals: Meal[] = data.map((meal) => ({
                         id: meal.id,
                         name: meal.name,
                         calories: Math.round(meal.total_calories || 0),
@@ -75,7 +80,7 @@ const MyMeals: React.FC = () => {
         };
 
         fetchCustomMeals();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     const handleCreateMeal = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -131,7 +136,7 @@ const MyMeals: React.FC = () => {
             }, ...meals]);
 
             setNewMealName('');
-            setIngredients([{id: Date.now(), name: '', weight: ''}]);
+            setIngredients([{id: crypto.randomUUID(), name: '', weight: ''}]);
             setIsCreating(false);
             alert('Страву успішно розраховано та збережено!');
         } catch (error) {
@@ -229,11 +234,11 @@ const MyMeals: React.FC = () => {
         }
     };
 
-    const addIngredientRow = () => setIngredients([...ingredients, {id: Date.now(), name: '', weight: ''}]);
-    const removeIngredientRow = (id: number) => {
+    const addIngredientRow = () => setIngredients([...ingredients, {id: crypto.randomUUID(), name: '', weight: ''}]);
+    const removeIngredientRow = (id: string) => {
         if (ingredients.length > 1) setIngredients(ingredients.filter(ing => ing.id !== id));
     };
-    const updateIngredient = (id: number, field: 'name' | 'weight', value: string) => {
+    const updateIngredient = (id: string, field: 'name' | 'weight', value: string) => {
         setIngredients(ingredients.map(ing => ing.id === id ? {...ing, [field]: value} : ing));
     };
 

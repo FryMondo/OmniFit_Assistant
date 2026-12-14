@@ -1,6 +1,10 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {useParams, useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
+import {getSpeechRecognitionConstructor} from '../../types/speech';
+import type {SpeechRecognitionEventLike, SpeechRecognitionInstance} from '../../types/speech';
+import type {NutritionLogDto} from '../../types/api';
 import './Nutrition.css';
 
 import menuIcon from '../../assets/menu-icon.png';
@@ -31,7 +35,7 @@ const Nutrition: React.FC = () => {
 
     const [isRecording, setIsRecording] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
-    const recognitionRef = useRef<any>(null);
+    const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
     const [targets, setTargets] = useState({calories: 2000, protein: 140, fat: 70, carbs: 400});
     const [currentMacros, setCurrentMacros] = useState({calories: 0, protein: 0, fat: 0, carbs: 0});
@@ -40,8 +44,6 @@ const Nutrition: React.FC = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const mealsPerPage = 4;
     const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
-
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     useEffect(() => {
         foodInputRef.current = foodInput;
@@ -69,9 +71,9 @@ const Nutrition: React.FC = () => {
 
                 const mealsRes = await fetch(`${API_BASE_URL}/nutrition/athlete/${targetAthleteId}`, {headers});
                 if (mealsRes.ok) {
-                    const logs = await mealsRes.json();
+                    const logs: NutritionLogDto[] = await mealsRes.json();
 
-                    const dailyLogs = logs.filter((log: any) => {
+                    const dailyLogs = logs.filter((log) => {
                         if (!log.logged_at) return false;
                         const logDate = new Date(log.logged_at);
 
@@ -82,7 +84,7 @@ const Nutrition: React.FC = () => {
 
                     let totalCal = 0, totalPro = 0, totalFat = 0, totalCarb = 0;
 
-                    const formattedMeals: Meal[] = dailyLogs.map((log: any) => {
+                    const formattedMeals: Meal[] = dailyLogs.map((log) => {
                         const mealData = log.meal_data || {};
                         totalCal += log.total_calories || 0;
                         totalPro += mealData.protein_g || mealData.protein || 0;
@@ -115,10 +117,10 @@ const Nutrition: React.FC = () => {
         };
 
         fetchData();
-    }, [targetAthleteId, session, API_BASE_URL, currentDate]);
+    }, [targetAthleteId, session, currentDate]);
 
     useEffect(() => {
-        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        const SpeechRecognition = getSpeechRecognitionConstructor();
 
         if (SpeechRecognition) {
             recognitionRef.current = new SpeechRecognition();
@@ -126,7 +128,7 @@ const Nutrition: React.FC = () => {
             recognitionRef.current.interimResults = true;
             recognitionRef.current.lang = 'uk-UA';
 
-            recognitionRef.current.onresult = (event: any) => {
+            recognitionRef.current.onresult = (event: SpeechRecognitionEventLike) => {
                 let currentTranscript = '';
                 for (let i = event.resultIndex; i < event.results.length; i++) {
                     currentTranscript += event.results[i][0].transcript;
@@ -225,17 +227,20 @@ const Nutrition: React.FC = () => {
             });
 
             if (!saveRes.ok) throw new Error('Помилка збереження в БД');
-            const savedLogs = await saveRes.json();
+            const savedLogs: NutritionLogDto[] = await saveRes.json();
 
-            const newMeals: Meal[] = savedLogs.map((log: any) => ({
-                id: log.id,
-                name: log.meal_data.original_name || log.meal_data.name,
-                category: currentCategory,
-                calories: Math.round(log.total_calories),
-                protein: Math.round(log.meal_data.protein_g || log.meal_data.protein),
-                fat: Math.round(log.meal_data.fat_g || log.meal_data.fat),
-                carbs: Math.round(log.meal_data.carbs_g || log.meal_data.carbs)
-            }));
+            const newMeals: Meal[] = savedLogs.map((log) => {
+                const mealData = log.meal_data || {};
+                return {
+                    id: log.id,
+                    name: mealData.original_name || mealData.name || 'Продукт',
+                    category: currentCategory,
+                    calories: Math.round(log.total_calories || 0),
+                    protein: Math.round(mealData.protein_g || mealData.protein || 0),
+                    fat: Math.round(mealData.fat_g || mealData.fat || 0),
+                    carbs: Math.round(mealData.carbs_g || mealData.carbs || 0)
+                };
+            });
 
             const todayStr = new Date().toDateString();
             if (currentDate.toDateString() !== todayStr) {

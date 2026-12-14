@@ -1,13 +1,23 @@
-import {createClient} from '@supabase/supabase-js';
-import dotenv from 'dotenv';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { env } from './env';
 
-dotenv.config();
+const statelessClientOptions = {
+    auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+    },
+};
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+export const supabase = createClient(
+    env.SUPABASE_URL,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+    statelessClientOptions
+);
 
-if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error('Увага: SUPABASE_URL або SUPABASE_SERVICE_ROLE_KEY відсутні у файлі .env');
+export function createEphemeralSupabaseClient(): SupabaseClient {
+    return createClient(
+        env.SUPABASE_URL,
+        env.SUPABASE_SERVICE_ROLE_KEY,
+        statelessClientOptions
+    );
 }
-
-export const supabase = createClient(supabaseUrl, supabaseServiceKey);

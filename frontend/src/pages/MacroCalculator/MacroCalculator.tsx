@@ -1,12 +1,12 @@
 import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {useAuth} from '../../context/AuthContext';
+import {useAuth} from '../../context/useAuth';
+import {API_BASE_URL} from '../../config/api';
 import './MacroCalculator.css';
 
 const MacroCalculator: React.FC = () => {
     const navigate = useNavigate();
     const {user, session} = useAuth();
-    const API_BASE_URL = import.meta.env.VITE_API_URL;
 
     const [gender, setGender] = useState<'male' | 'female'>('male');
     const [dob, setDob] = useState<string>('');
@@ -56,7 +56,7 @@ const MacroCalculator: React.FC = () => {
         };
 
         fetchMetrics();
-    }, [user, session, API_BASE_URL]);
+    }, [user, session]);
 
     const handleCalculateAndSave = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -159,7 +159,7 @@ const MacroCalculator: React.FC = () => {
 
                     <div className="input-group">
                         <label>Ваша мета</label>
-                        <select value={goal} onChange={(e) => setGoal(e.target.value as any)}>
+                        <select value={goal} onChange={(e) => setGoal(e.target.value as 'lose' | 'maintain' | 'gain')}>
                             <option value="lose">Схуднення</option>
                             <option value="maintain">Підтримка ваги</option>
                             <option value="gain">Набір маси</option>

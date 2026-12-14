@@ -25,6 +25,21 @@ export async function logExercise(logData: Omit<ExerciseLog, 'id' | 'performed_a
     return data;
 }
 
+export async function getExerciseLogById(logId: string): Promise<ExerciseLog | null> {
+    const { data, error } = await supabase
+        .from('exercise_logs')
+        .select('*')
+        .eq('id', logId)
+        .single();
+
+    if (error) {
+        console.error(`Помилка отримання запису вправи ${logId}:`, error.message);
+        return null;
+    }
+
+    return data;
+}
+
 export async function getExerciseLogsByAthleteId(athleteId: string): Promise<ExerciseLog[]> {
     const {data, error} = await supabase
         .from('exercise_logs')
