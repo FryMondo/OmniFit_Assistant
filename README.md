@@ -1,119 +1,266 @@
 # OmniFit Assistant
 
-OmniFit Assistant is an intelligent, voice-controlled full-stack application designed to serve as an all-in-one ecosystem for personal fitness, nutrition tracking, and gym management. Built with a modern React frontend and a Node.js/Express backend, the platform leverages the power of the Google Gemini AI API and natural language processing (NLP) to understand user intent, validate safety constraints, parse nutrition metrics, and deliver a highly tailored experience across multiple user roles.
+[![CI](https://github.com/FryMondo/OmniFit_Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/FryMondo/OmniFit_Assistant/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20Auth-3ECF8E?logo=supabase&logoColor=white)
+![Google Gemini](https://img.shields.io/badge/Google%20Gemini-Structured%20NLP-4285F4?logo=googlegemini&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose%20%2B%20Nginx-2496ED?logo=docker&logoColor=white)
+
+**OmniFit Assistant** is an AI-powered, voice-enabled **B2B2C** web platform for personal nutrition tracking, adaptive workout planning, coach CRM management, and gym equipment digitalization.
+
+Traditional fitness apps isolate calorie counting, workout logs, and gym infrastructure—forcing tedious manual data entry and generating plans that ignore broken machines or user injuries. OmniFit Assistant connects **Athletes (B2C)**, **Personal Coaches (B2B/B2C)**, and **Gym Managers (B2B)** in one ecosystem, combining **Web Speech API** voice input, **Google Gemini** structured JSON NLP pipelines, and **CalorieNinjas (USDA)** nutritional calculations.
+
+<p align="center">
+  <img src="docs/images/dashboard.jpg" alt="OmniFit Assistant Split-Screen Dashboard" width="900" />
+</p>
 
 ---
 
-## Key Features & Role-Based Functionality
+## System Architecture
 
-The application employs a role-based authentication structure supporting **Athletes (Sportsmen)**, **Coaches**, and **Gym Managers**, alongside public exploration features.
+```mermaid
+flowchart LR
+    Browser["Browser SPA<br/>(React 19 + Web Speech API)"] -->|HTTP / SPA + /api| Nginx["Nginx 1.27<br/>(Static Assets + Reverse Proxy)"]
+    Nginx -->|/api/* & /api/health/*| Backend["Express 5 API<br/>(Node 22 + TypeScript<br/>JWT · Helmet · Rate Limit)"]
+    Browser -->|Auth Session & Own Profile Read| Supabase["Cloud Supabase<br/>(GoTrue Auth + PostgreSQL RLS)"]
+    Backend -->|Service-Role CRUD & JWT Verify| Supabase
+    Backend -->|Structured JSON NLP & Plans| Gemini["Google Gemini API"]
+    Backend -->|USDA Macronutrients| CalorieNinjas["CalorieNinjas API"]
+```
 
-### 1. Athlete (Sportsman) Module
-Designed to automate and optimize your personal fitness journey with minimal UI friction:
-* **AI Workout Plan Generator:** Supports text or Zero-UI voice commands (with native Ukrainian language parsing). The integrated Gemini AI automatically processes inputs, adapts to your experience level, targets your primary goals, adjusts for available gym equipment, and strictly enforces safety boundaries based on your injuries or physical limitations.
-* **Interactive Plan Builder:** A sleek, gesture-backed workspace to customize your training splits. Reorder days seamlessly via interface arrows, add/delete exercises manually, modify repetitions/sets, or set designated recovery rest days.
-* **Live Workout Tracking:** Follow your daily protocols step-by-step. Checking off completed sets triggers a responsive floating countdown timer for rest intervals. 
-* **Weekly Progress Reset:** To keep routines structured, the system securely synchronizes metrics with the cloud database and automatically resets exercise checkmarks at the start of each new calendar week (Monday).
-* **AI Speech-to-Nutrition Parser:** Speak directly to your log (e.g., *"I ate oatmeal with a banana"*). The system uses Gemini NLP to break down ingredients and queries the CalorieNinjas API to populate precise daily Macronutrient (P/F/C) and Calorie charts.
-* **Macro Calculator:** Instantly calculates custom daily caloric and macronutrient baselines derived from biometric inputs (age, gender, height, weight, activity multiplier, and core goal).
-* **Custom Meal Repository:** Save recurring food combinations or specific recipes into a dedicated diary for rapid logging later.
+### Tech Stack
 
-### 2. Coach Module
-Empowers fitness professionals to manage client rosters efficiently:
-* **Roster Management:** Review incoming relationship requests from athletes and maintain a clean grid of active clients.
-* **Remote Fitness Architecture:** View individual profiles, inspect recent athlete food consumption logs, and remotely edit, tweak, or completely rebuild your clients' training programs in real-time.
-
-### 3. Gym Manager & CRM Module
-A complete administrative hub for managing modern fitness facilities:
-* **Multi-Gym Management:** Register and configure profiles for one or multiple commercial fitness locations, including operating schedules, locations, and branding descriptions.
-* **Equipment Inventory Tracking:** Manage available gym machinery and inventory items. Set quantities and tag broken machines as "In Repair". *Note: This inventory is directly exposed to the AI generation service so clients of your gym receive workouts utilizing only functional, available equipment.*
-* **Staff & Member Approvals:** Review job applications from Coaches seeking employment at your facility and manage membership entry requests from prospective clients.
-
-### 4. Public Directory & Dashboard
-* **Dynamic Dashboard:** A centralized landing hub displaying real-time nutritional balances and an overview of today's target workout. Supports arrow keys and swipe-based panel navigation.
-* **Gym Catalog & Interactive Reviews:** Explore community gym facilities, verify whether a gym is currently open based on real-time hardware clock synchronization, review active coaching staffs, browse available equipment, and leave verified ratings using a 1-to-5 star evaluation system.
+- **Frontend (`frontend/`)**: React 19, TypeScript, Vite 8, React Router 7, Web Speech API (`uk-UA`), Custom CSS, Nginx 1.27
+- **Backend (`backend/`)**: Node.js 22, Express 5, TypeScript, Helmet, `express-rate-limit`, Jest 30, Supertest, ESLint 10
+- **Database & Auth (`database/`)**: PostgreSQL via Supabase (3NF + `JSONB`, ENUMs, `auth.users` trigger, Row Level Security, B-Tree indexes)
+- **External AI & Nutrition APIs**: Google Gemini API (structured `responseSchema` JSON generation & prompt engineering), CalorieNinjas API (USDA FoodData Central)
+- **DevOps & Quality**: Multi-stage Dockerfiles, Docker Compose with healthchecks, GitHub Actions CI, OpenAPI 3.1 specification
 
 ---
 
-## Tech Stack
+## Key Features by Role (B2B2C Model)
 
-* **Frontend:** React.js, TypeScript, Vite, Custom CSS (Zero heavy template libraries for maximum performance).
-* **Backend:** Node.js, Express, TypeScript, Jest (Automated testing).
-* **Database & Authentication:** PostgreSQL via Supabase with extensive JSONB data serialization for fluid workout structures and nutrition history logs.
-* **External APIs:** Google Gemini AI API (NLP & structural text generation), CalorieNinjas API (Nutritional verification parameters).
+### 1. Athlete Module (B2C)
+- **AI Speech-to-Nutrition Parser**: Dictate or type natural phrases (e.g., *"200 грамів вареної курки та 150 грамів гречки"* or raw/cooked descriptions with phonetic tolerance). Gemini extracts English product entities & cooking coefficients, recognizes the user's private custom meals, and queries CalorieNinjas (USDA) for exact calories and P/F/C totals.
+- **Mifflin-St Jeor Macro Calculator**: Computes personalized BMR, TDEE, and daily Protein/Fat/Carb targets from biometrics, activity multiplier, and goal (`lose`, `maintain`, `gain`).
+- **Private Custom Meals Repository**: Save recurring homemade recipes with automatic macro aggregation for rapid reuse in voice/text logging.
+- **Context-Aware AI Workout Generator**: Two-stage Gemini pipeline enforcing mandatory injury safety checks (`MISSING_INJURY_INFO` guard) and filtering out broken gym equipment (`is_available`) for the athlete's linked gym.
+- **Interactive Plan Builder & Live Workout Tracker**: Reorder training days, edit exercises/sets/reps/rest intervals, add rest days, check off sets with a persistent countdown rest timer, and track strength Personal Records.
+- **Gym Catalog & Reviews**: Browse fitness centers, verify live open/closed status from weekly schedules, apply for membership, and submit 1–5 star ratings.
+
+### 2. Coach CRM Module (B2B / B2C)
+- **Client Roster & Requests**: Accept or reject incoming athlete mentoring requests (`coach_athlete_relations`).
+- **Remote Monitoring & Plan Editing**: Inspect linked athletes' daily nutrition logs, biometrics, and workout progress, and remotely edit their AI-generated training plans in real time.
+
+### 3. Gym Manager Module (B2B)
+- **Multi-Gym Administration**: Create and manage multiple gym locations, branding descriptions, addresses, and 7-day operating schedules.
+- **Live Equipment Inventory Map**: Add/edit machines, set quantities, and toggle items between **Available** and **In Repair**—automatically excluding unavailable machines from members' AI workout generation.
+- **Staff & Member Approvals**: Approve/reject coach staff applications and manage facility client memberships.
 
 ---
 
-## Getting Started
+## UI Showcase
 
-### 1. Prerequisites
-Ensure you have the following installed locally:
-* [Node.js](https://nodejs.org/) (v18.0.0 or higher recommended)
-* [Git](https://git-scm.com/)
+### Athlete Workspace
 
-### 2. Installation
-Clone the repository to your environment:
+| AI Nutrition Tracker (Voice + USDA Macros) | AI Workout Program Generator |
+| :---: | :---: |
+| <img src="docs/images/nutrition-tracker.jpg" alt="Nutrition Tracker" width="420" /> | <img src="docs/images/program-generator.jpg" alt="AI Program Generator" width="420" /> |
+
+| Interactive Workout Plan Builder | Live Workout Execution Tracker |
+| :---: | :---: |
+| <img src="docs/images/workout-plan-builder.jpg" alt="Workout Plan Builder" width="420" /> | <img src="docs/images/workout-tracker.jpg" alt="Live Workout Tracker" width="420" /> |
+
+### Coach CRM, Gym Management & Profile
+
+| Coach Client Roster | Gym Equipment Inventory (Repair Status) |
+| :---: | :---: |
+| <img src="docs/images/coach-clients.jpg" alt="Coach Clients CRM" width="420" /> | <img src="docs/images/manager-gym-equipment.jpg" alt="Gym Equipment Manager" width="420" /> |
+
+| Fitness Center Catalog | Athlete Profile & Injury Map |
+| :---: | :---: |
+| <img src="docs/images/gyms-catalog.jpg" alt="Gyms Catalog" width="420" /> | <img src="docs/images/profile-metrics.jpg" alt="Athlete Profile Metrics" width="420" /> |
+
+<details>
+<summary><strong>View all 12 additional application screens (Auth, Macro Calculator, Custom Meals, Personal Records, Gym Details, Manager & Profile tabs)</strong></summary>
+
+<br />
+
+| Sign In | Registration (Role Selection) |
+| :---: | :---: |
+| <img src="docs/images/auth-login.jpg" alt="Login Screen" width="420" /> | <img src="docs/images/auth-register.jpg" alt="Registration Screen" width="420" /> |
+
+| Mifflin-St Jeor Macro Calculator | Private Custom Meals Builder |
+| :---: | :---: |
+| <img src="docs/images/macro-calculator.jpg" alt="Macro Calculator" width="420" /> | <img src="docs/images/custom-meals.jpg" alt="Custom Meals" width="420" /> |
+
+| Personal Records Tracker | Gym Details & Star Rating |
+| :---: | :---: |
+| <img src="docs/images/personal-records.jpg" alt="Personal Records" width="420" /> | <img src="docs/images/gym-details.jpg" alt="Gym Details" width="420" /> |
+
+| Manager — My Gyms List | Manager — Gym General Settings |
+| :---: | :---: |
+| <img src="docs/images/manager-gyms.jpg" alt="Manager Gyms List" width="420" /> | <img src="docs/images/manager-gym-general.jpg" alt="Manager Gym General" width="420" /> |
+
+| Manager — Weekly Operating Schedule | Profile — Gym & Coach Network |
+| :---: | :---: |
+| <img src="docs/images/manager-gym-schedule.jpg" alt="Manager Gym Schedule" width="420" /> | <img src="docs/images/profile-network.jpg" alt="Profile Network" width="420" /> |
+
+| Profile — Settings & Biometrics Editor | Navigation Drawer Menu |
+| :---: | :---: |
+| <img src="docs/images/profile-settings.jpg" alt="Profile Settings" width="420" /> | <img src="docs/images/navigation-menu.jpg" alt="Navigation Menu" width="260" /> |
+
+</details>
+
+---
+
+## Quick Start with Docker (Recommended)
+
+Docker Compose builds and runs both the **Nginx frontend** (`:8080`) and **Express backend** (`:5000`) connected to your Cloud Supabase project, with automatic container healthchecks and `/api` reverse proxying.
+
+### Prerequisites
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Compose v2)
+- A configured [Supabase](https://supabase.com/) project (see [Database Setup](#database-setup))
+- API keys for [Google Gemini](https://ai.google.dev/) and [CalorieNinjas](https://calorieninjas.com/api)
+
+### Steps
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/FryMondo/OmniFit_Assistant.git
+   cd OmniFit_Assistant
+   ```
+
+2. **Configure environment files:**
+   ```bash
+   cp .env.example .env
+   cp backend/.env.example backend/.env
+   ```
+   - Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the root `.env` (used as Vite build args for the frontend container).
+   - Fill in `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and `CALORIE_NINJAS_KEY` in `backend/.env` (injected into the backend container at runtime via `env_file`—never baked into images).
+
+3. **Build and start the containers:**
+   ```bash
+   docker compose up --build -d
+   ```
+
+4. **Verify deployment:**
+   - Open the web app: `http://localhost:8080`
+   - Check backend liveness through Nginx proxy: `http://localhost:8080/api/health/live`
+   - Check Supabase readiness through Nginx proxy: `http://localhost:8080/api/health/ready`
+
+---
+
+## Local Development Setup
+
+### Prerequisites
+- [Node.js](https://nodejs.org/) v22+ (LTS)
+- npm v9+
+
+### 1. Install dependencies
 ```bash
-git clone [https://github.com/FryMondo/OmniFit_Assistant.git](https://github.com/FryMondo/OmniFit_Assistant.git)
-cd OmniFit_Assistant
+npm --prefix backend install
+npm --prefix frontend install
 ```
 
-Install the dependencies for both the isolated backend and frontend workspaces:
-#### Install Backend Dependencies
+### 2. Configure environment variables
 ```bash
-cd backend
-npm install
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+```
+Populate both `.env` files with your Supabase, Gemini, and CalorieNinjas credentials (never commit `.env` files).
+
+### 3. Run backend and frontend concurrently (two terminals)
+
+**Terminal 1 — Backend API (`http://localhost:5000`):**
+```bash
+npm run dev:backend
 ```
 
-#### Install Frontend Dependencies
+**Terminal 2 — Frontend Vite Dev Server (`http://localhost:5173`):**
 ```bash
-cd ../frontend
-npm install
+npm run dev:frontend
 ```
 
-### 3. Environment Variables Configuration
-Since API tokens and database keys are confidential, you must construct two separate .env files manually.
+---
 
-#### Backend Configuration
-Create a ***.env*** file inside the ***backend/*** root folder:
+## Environment Variables
+
+| File | Variables | Purpose |
+| :--- | :--- | :--- |
+| [`.env.example`](./.env.example) | `FRONTEND_PORT`, `BACKEND_PORT`, `CORS_ORIGIN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Docker Compose ports, CORS, and frontend build-time public variables |
+| [`backend/.env.example`](./backend/.env.example) | `PORT`, `NODE_ENV`, `CORS_ORIGIN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `CALORIE_NINJAS_KEY` | Runtime backend configuration (fail-fast validated in `backend/src/config/env.ts`) |
+| [`frontend/.env.example`](./frontend/.env.example) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` | Frontend client configuration (`VITE_API_URL` defaults to `/api` in Docker) |
+
+---
+
+## Database Setup
+
+OmniFit Assistant uses 11 PostgreSQL tables integrated with Supabase Auth (`auth.users`) via the `handle_new_user()` trigger and hardened with Row Level Security (RLS) and foreign key indexes.
+
+1. Open the **SQL Editor** in your Supabase project.
+2. Execute all SQL files in `database/migrations/` in numeric order from `01_create_profiles.sql` through `12_add_rls_and_indexes.sql`.
+
+See **[database/README.md](./database/README.md)** for the full Mermaid ER diagram, RLS policy breakdown, and local Supabase CLI instructions.
+
+---
+
+## Testing & CI/CD
+
+### Local Verification Commands
+
 ```bash
-PORT=5000
-GEMINI_API_KEY=your_google_gemini_api_key_here
-CALORIE_NINJAS_KEY=your_calorieninjas_api_key_here
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_secret_key
+# Fast offline unit & API security tests (no API keys or .env required)
+npm run test:backend
+
+# Linters (zero errors / zero warnings)
+npm run lint:backend
+npm run lint:frontend
+
+# Production builds
+npm run build:backend
+npm run build:frontend
+
+# Live AI & external API evaluation tests (requires valid backend/.env)
+npm --prefix backend run test:integration
 ```
 
-#### Frontend Configuration
-Create a ***.env*** file inside the ***frontend/*** root folder:
-```bash
-VITE_SUPABASE_URL=your_supabase_project_url
-VITE_SUPABASE_ANON_KEY=your_supabase_client_anonymous_public_key
-VITE_API_URL=http://localhost:5000/api
-```
+### Continuous Integration ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml))
+Every push and pull request to `master` / `main` runs 3 parallel jobs on Ubuntu (Node.js 22):
+1. **Frontend**: `npm ci` -> `npm run lint` -> `npm run build`
+2. **Backend**: `npm ci` -> `npm run lint` -> `npm run build` -> `npm test` (unit & security suite)
+3. **Docker**: Multi-stage Buildx verification of both `backend/Dockerfile` and `frontend/Dockerfile`
 
-## Running the Project
-You must open two distinct terminal sessions to host the concurrent environments.
+---
 
-### Terminal 1: Spin up the Backend API Server (Node.js)
-```bash
-cd backend
-npm run backend
-```
+## Security Highlights
 
-### Terminal 2: Spin up the Frontend Dev Client (Vite/React)
-```bash
-cd frontend
-npm run frontend
-```
+- **Bearer JWT Verification**: All protected routes validate Supabase JWTs via `requireAuth` (`supabase.auth.getUser(token)`) and resolve user roles server-side.
+- **Role & Ownership Enforcement**: `assertSelfOrActiveCoach` isolates athlete records to the owner and their active coach; `PUT /api/profiles/:id` whitelists editable fields (preventing role escalation); gym & equipment mutations enforce `manager` ownership.
+- **Row Level Security (RLS)**: Enabled on all 11 Supabase tables (`12_add_rls_and_indexes.sql`), blocking anonymous `anon` table access while allowing scoped client reads.
+- **Rate Limiting & HTTP Hardening**: `helmet`, strict `CORS_ORIGIN` allowlist, `100kb` JSON payload cap, and tiered `express-rate-limit` policies (20 req/15m on AI & Auth routes, 120 req/15m globally).
+- **Container & Secret Hygiene**: Fail-fast env validation on startup, isolated Supabase auth client (`persistSession: false`), non-root `node` runtime user in Docker, and strict `.gitignore` / `.dockerignore` rules.
 
-## Testing
-Automated unit tests using Jest handle validation checks and backend logic evaluation.
+---
 
-To run the test suite:
-```bash
-cd backend
-npm test
-```
+## API & Submodule Documentation
 
-You can also run manual script validation procedures inside the backend environment using the script file: [main.ts](https://github.com/FryMondo/OmniFit_Assistant/blob/master/backend/main.ts)
+- **OpenAPI 3.1 Specification**: [`backend/openapi.yaml`](./backend/openapi.yaml)
+- **Backend Guide**: [`backend/README.md`](./backend/README.md)
+- **Frontend Guide**: [`frontend/README.md`](./frontend/README.md)
+- **Database & Migrations Guide**: [`database/README.md`](./database/README.md)
+
+---
+
+## Academic Context (Bachelor's Thesis)
+
+This project was developed as a Bachelor's Graduation Thesis at **National Technical University of Ukraine "Igor Sikorsky Kyiv Polytechnic Institute" (KPI)** — Faculty of Informatics and Computer Science (FICE / ФІОТ), Department of Information Systems and Technologies (IST / ІСТ), Group ІА-22 (2026).
+
+- **Thesis Title**: *Support System for Caloric Balance and Training Effectiveness* (*«Система підтримки калорійного балансу та результативності тренувань»*)
+- **Author**: Roman Ptachyk (*Птачик Роман Сергійович*)
+- **Academic Artifacts (`docs/`)**:
+  - [Explanatory Note / Пояснювальна записка (PDF)](./docs/%D0%9F%D0%97%D0%91%D0%9F_%D0%86%D0%A1%D0%A2_%D0%9A%D0%9F%D0%86_2026_%D0%9F%D1%82%D0%B0%D1%87%D0%B8%D0%BA%20%D0%A0.%D0%A1.pdf)
+  - [UML & ER Graphic Materials / Графічний матеріал — Д1–Д5 (PDF)](./docs/%D0%93%D0%9C%D0%91%D0%9F_%D0%86%D0%A1%D0%A2_%D0%9A%D0%9F%D0%86_2026_%D0%9F%D1%82%D0%B0%D1%87%D0%B8%D0%BA%20%D0%A0.%D0%A1.pdf) *(Use Case, Component, ER, Sequence, and Activity diagrams)*
+  - [Editable Diagrams Source (Draw.io)](./docs/%D0%94%D1%96%D0%B0%D0%B3%D1%80%D0%B0%D0%BC%D0%B8.drawio)
