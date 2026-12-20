@@ -10,6 +10,8 @@
 
 **OmniFit Assistant** is an AI-powered, voice-enabled **B2B2C** web platform for personal nutrition tracking, adaptive workout planning, coach CRM management, and gym equipment digitalization.
 
+> **Live Demo:** _Coming soon (Oracle Cloud ARM64 + Caddy HTTPS deployment ready)_
+
 Traditional fitness apps isolate calorie counting, workout logs, and gym infrastructure—forcing tedious manual data entry and generating plans that ignore broken machines or user injuries. OmniFit Assistant connects **Athletes (B2C)**, **Personal Coaches (B2B/B2C)**, and **Gym Managers (B2B)** in one ecosystem, combining **Web Speech API** voice input, **Google Gemini** structured JSON NLP pipelines, and **CalorieNinjas (USDA)** nutritional calculations.
 
 <p align="center">
@@ -190,9 +192,18 @@ npm run dev:frontend
 
 | File | Variables | Purpose |
 | :--- | :--- | :--- |
-| [`.env.example`](./.env.example) | `FRONTEND_PORT`, `BACKEND_PORT`, `CORS_ORIGIN`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Docker Compose ports, CORS, and frontend build-time public variables |
-| [`backend/.env.example`](./backend/.env.example) | `PORT`, `NODE_ENV`, `CORS_ORIGIN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `CALORIE_NINJAS_KEY` | Runtime backend configuration (fail-fast validated in `backend/src/config/env.ts`) |
+| [`.env.example`](./.env.example) | `FRONTEND_BIND`, `FRONTEND_PORT`, `BACKEND_BIND`, `BACKEND_PORT`, `CORS_ORIGIN`, `TRUST_PROXY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Docker Compose loopback binding, ports, proxy hops (`1` Nginx / `2` Caddy+Nginx), CORS, and frontend build-time public variables |
+| [`backend/.env.example`](./backend/.env.example) | `PORT`, `NODE_ENV`, `CORS_ORIGIN`, `TRUST_PROXY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `CALORIE_NINJAS_KEY`, `GEMINI_MODEL`, `DEMO_MODE`, `ALLOW_DEMO_SEED` | Runtime backend configuration (fail-fast validated in `backend/src/config/env.ts`) |
 | [`frontend/.env.example`](./frontend/.env.example) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL` | Frontend client configuration (`VITE_API_URL` defaults to `/api` in Docker) |
+
+### Optional Demo Mode & Seed Data
+- Set `DEMO_MODE=true` in `backend/.env` to expose `{ "demoMode": true }` on `GET /api/meta` and show the **1-click demo login** block (**Athlete / Coach / Gym Manager**) on `/auth`. Keep it `false` by default for non-demo environments.
+- To idempotently seed the 3 confirmed demo accounts and realistic Ukrainian sample data (gym, equipment, relations, workout plan, nutrition logs, custom meals, PRs, and review), run explicitly with `ALLOW_DEMO_SEED=true`:
+  ```bash
+  cd backend
+  ALLOW_DEMO_SEED=true npm run seed:demo
+  ```
+- Set `GEMINI_MODEL` in `backend/.env` (default: `gemini-2.5-flash`) to switch Gemini models without rebuilding Docker images.
 
 ---
 
@@ -201,7 +212,7 @@ npm run dev:frontend
 OmniFit Assistant uses 11 PostgreSQL tables integrated with Supabase Auth (`auth.users`) via the `handle_new_user()` trigger and hardened with Row Level Security (RLS) and foreign key indexes.
 
 1. Open the **SQL Editor** in your Supabase project.
-2. Execute all SQL files in `database/migrations/` in numeric order from `01_create_profiles.sql` through `12_add_rls_and_indexes.sql`.
+2. Execute all SQL files in `database/migrations/` in numeric order from `01_create_profiles.sql` through `13_security_hardening.sql` (includes RLS + indexes in `12_add_rls_and_indexes.sql` and `initiated_by`, self-relation guard, `search_path` hardening, and atomic gym rating triggers in `13_security_hardening.sql`).
 
 See **[database/README.md](./database/README.md)** for the full Mermaid ER diagram, RLS policy breakdown, and local Supabase CLI instructions.
 
@@ -238,9 +249,9 @@ Every push and pull request to `master` / `main` runs 3 parallel jobs on Ubuntu 
 ## Security Highlights
 
 - **Bearer JWT Verification**: All protected routes validate Supabase JWTs via `requireAuth` (`supabase.auth.getUser(token)`) and resolve user roles server-side.
-- **Role & Ownership Enforcement**: `assertSelfOrActiveCoach` isolates athlete records to the owner and their active coach; `PUT /api/profiles/:id` whitelists editable fields (preventing role escalation); gym & equipment mutations enforce `manager` ownership.
-- **Row Level Security (RLS)**: Enabled on all 11 Supabase tables (`12_add_rls_and_indexes.sql`), blocking anonymous `anon` table access while allowing scoped client reads.
-- **Rate Limiting & HTTP Hardening**: `helmet`, strict `CORS_ORIGIN` allowlist, `100kb` JSON payload cap, and tiered `express-rate-limit` policies (20 req/15m on AI & Auth routes, 120 req/15m globally).
+- **Role & Ownership Enforcement**: `assertSelfOrActiveCoach` isolates athlete records to the owner and their active coach; `PUT /api/profiles/:id`, `/api/custom-meals/:id`, `/api/exercise-logs/:id`, and `/api/metrics/:athleteId` whitelist editable fields (preventing role escalation and mass assignment); `coach_athlete_relations` enforces `initiated_by` so only the recipient can approve; `gym_memberships` and `gym_reviews` enforce owner/self access and server-derived `user_id`.
+- **Row Level Security (RLS)**: Enabled on all 11 Supabase tables (`12_add_rls_and_indexes.sql`), blocking anonymous `anon` table access while allowing scoped client reads, hardened by `13_security_hardening.sql`.
+- **Rate Limiting & HTTP Hardening**: `helmet`, strict `CORS_ORIGIN` allowlist, configurable `TRUST_PROXY`, `100kb` JSON payload cap, `2000`-char AI prompt cap with structured delimiters, and tiered `express-rate-limit` policies (per-user 20 req/15m on AI routes, 20 req/15m on Auth, 120 req/15m globally).
 - **Container & Secret Hygiene**: Fail-fast env validation on startup, isolated Supabase auth client (`persistSession: false`), non-root `node` runtime user in Docker, and strict `.gitignore` / `.dockerignore` rules.
 
 ---

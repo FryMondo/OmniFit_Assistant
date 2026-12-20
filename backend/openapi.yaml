@@ -14,7 +14,7 @@ info:
     ### Rate Limiting
     - Global `/api/*` routes: **120 requests / 15 minutes** per IP
     - Auth routes (`/api/auth/*`): **20 requests / 15 minutes** per IP
-    - AI endpoints (`POST /api/workouts/generate`, `POST /api/nutrition/calculate`): **20 requests / 15 minutes** per IP
+    - AI endpoints (`POST /api/workouts/generate`, `POST /api/nutrition/calculate`): **20 requests / 15 minutes** per authenticated user (with IP fallback)
   contact:
     name: Roman Ptachyk
     url: https://github.com/FryMondo/OmniFit_Assistant
@@ -30,6 +30,8 @@ servers:
 tags:
   - name: Health
     description: Liveness and readiness probes for Docker and monitoring
+  - name: Meta
+    description: Public runtime metadata (e.g. demo mode flag)
   - name: Auth
     description: Registration and authentication via Supabase Auth
   - name: Profiles
@@ -657,6 +659,10 @@ components:
           format: uuid
         status:
           $ref: '#/components/schemas/RelationStatus'
+        initiated_by:
+          type: [string, 'null']
+          format: uuid
+          description: User ID that created the request (only the other participant may approve)
         created_at:
           type: string
           format: date-time
@@ -1720,10 +1726,32 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/meta:
+    get:
+      tags: [Meta]
+      summary: Retrieve public runtime feature flags
+      responses:
+        '200':
+          description: Public metadata (Cache-Control: no-store)
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [demoMode]
+                properties:
+                  demoMode:
+                    type: boolean
+
   /api/memberships:
     post:
       tags: [Gym Memberships]
       summary: Join a gym as a client or apply as coaching staff
+      description: Non-owners can only submit a `pending` membership for themselves (and only coaches may apply as `staff`). Owning gym managers may specify `user_id` and `status`.
       security:
         - bearerAuth: []
       requestBody:
@@ -1732,7 +1760,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [gym_id, user_id, user_type]
+              required: [gym_id, user_type]
               properties:
                 gym_id:
                   type: string
@@ -1756,11 +1784,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/memberships/gym/{gymId}:
     get:
       tags: [Gym Memberships]
-      summary: List all memberships for a gym
+      summary: List memberships for a gym (full list for owner, active staff only for others)
       security:
         - bearerAuth: []
       parameters:
@@ -1776,11 +1808,13 @@ paths:
                   $ref: '#/components/schemas/GymMembership'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/memberships/gym/{gymId}/requests:
     get:
       tags: [Gym Memberships]
-      summary: List pending coach staff applications for a gym
+      summary: List pending coach staff applications for a gym (owning manager only)
       security:
         - bearerAuth: []
       parameters:
@@ -1796,11 +1830,15 @@ paths:
                   $ref: '#/components/schemas/GymMembership'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/memberships/user/{userId}:
     get:
       tags: [Gym Memberships]
-      summary: List gyms associated with a user
+      summary: List gyms associated with the authenticated user
       security:
         - bearerAuth: []
       parameters:
@@ -1821,11 +1859,13 @@ paths:
                   $ref: '#/components/schemas/GymMembership'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/memberships/{id}/type:
     patch:
       tags: [Gym Memberships]
-      summary: Update membership type (`staff` or `client`)
+      summary: Update membership type (`staff` or `client`, owning manager only)
       security:
         - bearerAuth: []
       parameters:
@@ -1852,11 +1892,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/memberships/{id}/status:
     patch:
       tags: [Gym Memberships]
-      summary: Approve, reject, or reset membership status
+      summary: Approve, reject, or reset membership status (owning manager only)
       security:
         - bearerAuth: []
       parameters:
@@ -1882,11 +1926,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/memberships/{id}:
     delete:
       tags: [Gym Memberships]
-      summary: Remove a user from a gym
+      summary: Remove a user from a gym (owning manager or the member themselves)
       security:
         - bearerAuth: []
       parameters:
@@ -1900,11 +1948,15 @@ paths:
                 $ref: '#/components/schemas/MessageResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/relations:
     post:
       tags: [Coach-Athlete Relations]
-      summary: Send a coach-athlete mentoring request
+      summary: Send a coach-athlete mentoring request (always created as `pending` with `initiated_by = req.user.id`)
       security:
         - bearerAuth: []
       requestBody:
@@ -1932,11 +1984,13 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/relations/coach/{coachId}:
     get:
       tags: [Coach-Athlete Relations]
-      summary: List athletes connected to a coach
+      summary: List athletes connected to the authenticated coach
       security:
         - bearerAuth: []
       parameters:
@@ -1957,11 +2011,13 @@ paths:
                   $ref: '#/components/schemas/CoachAthleteRelation'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/relations/athlete/{athleteId}:
     get:
       tags: [Coach-Athlete Relations]
-      summary: List coaches connected to an athlete
+      summary: List coaches connected to the authenticated athlete
       security:
         - bearerAuth: []
       parameters:
@@ -1977,11 +2033,13 @@ paths:
                   $ref: '#/components/schemas/CoachAthleteRelation'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/relations/{id}/status:
     patch:
       tags: [Coach-Athlete Relations]
-      summary: Accept or reject a coach-athlete relation request
+      summary: Accept or reject a coach-athlete relation request (participants only; initiator cannot approve)
       security:
         - bearerAuth: []
       parameters:
@@ -2007,11 +2065,15 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/relations/{id}:
     delete:
       tags: [Coach-Athlete Relations]
-      summary: Remove a coach-athlete relation
+      summary: Remove a coach-athlete relation (participants only)
       security:
         - bearerAuth: []
       parameters:
@@ -2025,11 +2087,15 @@ paths:
                 $ref: '#/components/schemas/MessageResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/gym-reviews:
     post:
       tags: [Gym Reviews]
-      summary: Submit a 1-to-5 star review for a gym
+      summary: Submit a 1-to-5 star review for a gym (`user_id` is derived strictly from the JWT)
       security:
         - bearerAuth: []
       requestBody:
@@ -2038,12 +2104,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [gym_id, user_id, score]
+              required: [gym_id, score]
               properties:
                 gym_id:
-                  type: string
-                  format: uuid
-                user_id:
                   type: string
                   format: uuid
                 score:
@@ -2092,7 +2155,7 @@ paths:
   /api/gym-reviews/check/{gym_id}/{user_id}:
     get:
       tags: [Gym Reviews]
-      summary: Check whether a user has already rated a gym
+      summary: Check whether the authenticated user has already rated a gym
       security:
         - bearerAuth: []
       parameters:
@@ -2125,3 +2188,5 @@ paths:
                     maximum: 5
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'

@@ -128,6 +128,11 @@ const aiLimiter = rateLimit({
 
 app.use('/api', apiLimiter);
 
+app.get('/api/meta', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ demoMode: env.DEMO_MODE });
+});
+
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/gyms', gymRoutes);
 
