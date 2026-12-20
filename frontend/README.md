@@ -23,7 +23,7 @@ frontend/
 │   │   └── supabaseClient.ts    # Browser Supabase client (anon key, fail-fast env check)
 │   ├── context/
 │   │   ├── AuthContext.tsx      # Session listener, profile loader, logout handler
-│   │   └── authContextValue.ts  # Context object & useAuth hook
+│   │   └── useAuth.ts           # Context object & useAuth hook
 │   ├── components/
 │   │   └── ProtectedRoute.tsx   # Role-based access control guard
 │   ├── types/                   # Shared TypeScript interfaces for API payloads
@@ -38,7 +38,7 @@ frontend/
 
 ## Routes & Role-Based Access Control (RBAC)
 
-`ProtectedRoute` reads the signed-in user's role from `AuthContext` (`athlete`, `coach`, `manager`) and redirects unauthorized access attempts to `/auth` or `/dashboard`:
+`ProtectedRoute` reads the signed-in user's role from `AuthContext` (`athlete`, `coach`, `manager`) and redirects unauthorized access attempts to `/auth` or the user's role home route (`/dashboard` or `/manager/dashboard`):
 
 | Route | Page Component | Allowed Roles | Key Capabilities |
 | :--- | :--- | :--- | :--- |

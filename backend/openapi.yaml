@@ -19,7 +19,7 @@ info:
     name: Roman Ptachyk
     url: https://github.com/FryMondo/OmniFit_Assistant
   license:
-    name: ISC
+    name: MIT
 
 servers:
   - url: http://localhost:5000
