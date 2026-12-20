@@ -36,6 +36,23 @@ export async function joinGym(
     return data;
 }
 
+export async function getMembershipById(membershipId: string): Promise<GymMembership | null> {
+    const {data, error} = await supabase
+        .from('gym_memberships')
+        .select('*')
+        .eq('id', membershipId)
+        .single();
+
+    if (error) {
+        if (error.code !== 'PGRST116') {
+            console.error(`Помилка отримання членства ${membershipId}:`, error.message);
+        }
+        return null;
+    }
+
+    return data;
+}
+
 export async function getMembersByGymId(gymId: string): Promise<GymMembership[]> {
     const {data, error} = await supabase
         .from('gym_memberships')
@@ -44,6 +61,22 @@ export async function getMembersByGymId(gymId: string): Promise<GymMembership[]>
 
     if (error) {
         console.error(`Помилка отримання учасників залу ${gymId}:`, error.message);
+        return [];
+    }
+
+    return data || [];
+}
+
+export async function getActiveStaffByGymId(gymId: string): Promise<GymMembership[]> {
+    const {data, error} = await supabase
+        .from('gym_memberships')
+        .select('*')
+        .eq('gym_id', gymId)
+        .eq('user_type', 'staff')
+        .eq('status', 'active');
+
+    if (error) {
+        console.error(`Помилка отримання активних тренерів залу ${gymId}:`, error.message);
         return [];
     }
 

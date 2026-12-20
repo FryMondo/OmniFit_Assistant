@@ -5,22 +5,45 @@ export interface CoachAthleteRelation {
     coach_id: string;
     athlete_id: string;
     status: 'pending' | 'active' | 'rejected';
+    initiated_by?: string | null;
     created_at?: string;
 }
 
-export async function sendRelationRequest(coachId: string, athleteId: string): Promise<CoachAthleteRelation | null> {
+export async function sendRelationRequest(
+    coachId: string,
+    athleteId: string,
+    initiatedBy: string
+): Promise<CoachAthleteRelation | null> {
     const {data, error} = await supabase
         .from('coach_athlete_relations')
         .insert([{
             coach_id: coachId,
             athlete_id: athleteId,
-            status: 'pending'
+            status: 'pending',
+            initiated_by: initiatedBy
         }])
         .select()
         .single();
 
     if (error) {
         console.error('Помилка створення заявки:', error.message);
+        return null;
+    }
+
+    return data;
+}
+
+export async function getRelationById(relationId: string): Promise<CoachAthleteRelation | null> {
+    const {data, error} = await supabase
+        .from('coach_athlete_relations')
+        .select('*')
+        .eq('id', relationId)
+        .single();
+
+    if (error) {
+        if (error.code !== 'PGRST116') {
+            console.error(`Помилка отримання зв'язку ${relationId}:`, error.message);
+        }
         return null;
     }
 

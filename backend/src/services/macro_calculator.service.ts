@@ -1,3 +1,12 @@
+export type MacroGoal =
+    | 'lose'
+    | 'maintain'
+    | 'gain'
+    | 'weight_loss'
+    | 'muscle_gain'
+    | 'strength'
+    | 'endurance';
+
 export interface MacroResults {
     target_calories: number;
     target_protein: number;
@@ -22,7 +31,7 @@ export function calculateTargetMacros(
     weightKg: number,
     heightCm: number,
     activity: number,
-    goal: 'lose' | 'maintain' | 'gain'
+    goal: MacroGoal
 ): MacroResults {
     const age = calculateAge(dob);
 
@@ -32,15 +41,21 @@ export function calculateTargetMacros(
     const tdee = bmr * activity;
 
     let targetCalories = tdee;
-    if (goal === 'lose') targetCalories -= tdee * 0.20;
-    if (goal === 'gain') targetCalories += tdee * 0.15;
-
     let pPercent = 0.25;
     let fPercent = 0.30;
     let cPercent = 0.45;
 
-    if (goal === 'lose') {pPercent = 0.30; fPercent = 0.30; cPercent = 0.40;}
-    else if (goal === 'gain') {pPercent = 0.20; fPercent = 0.25; cPercent = 0.55;}
+    if (goal === 'lose' || goal === 'weight_loss') {
+        targetCalories -= tdee * 0.20;
+        pPercent = 0.30;
+        fPercent = 0.30;
+        cPercent = 0.40;
+    } else if (goal === 'gain' || goal === 'muscle_gain') {
+        targetCalories += tdee * 0.15;
+        pPercent = 0.20;
+        fPercent = 0.25;
+        cPercent = 0.55;
+    }
 
     const protein = (targetCalories * pPercent) / 4;
     const fat = (targetCalories * fPercent) / 9;
@@ -50,6 +65,6 @@ export function calculateTargetMacros(
         target_calories: Math.round(targetCalories),
         target_protein: Math.round(protein),
         target_fat: Math.round(fat),
-        target_carbs: Math.round(carbs)
+        target_carbs: Math.round(carbs),
     };
 }

@@ -10,7 +10,7 @@ export interface ExerciseLog {
     performed_at?: string;
 }
 
-export async function logExercise(logData: Omit<ExerciseLog, 'id' | 'performed_at'>): Promise<ExerciseLog | null> {
+export async function logExercise(logData: Omit<ExerciseLog, 'id'>): Promise<ExerciseLog | null> {
     const {data, error} = await supabase
         .from('exercise_logs')
         .insert([logData])
@@ -73,7 +73,7 @@ export async function getProgressForExercise(athleteId: string, exerciseName: st
 
 export async function updateExerciseLog(
     logId: string,
-    updates: Partial<Omit<ExerciseLog, 'id' | 'athlete_id' | 'performed_at'>>
+    updates: Partial<Omit<ExerciseLog, 'id' | 'athlete_id'>>
 ): Promise<ExerciseLog | null> {
     const {data, error} = await supabase
         .from('exercise_logs')
