@@ -111,5 +111,20 @@ describe('macro_calculator.service', () => {
 
       expect(maleResult.target_calories).toBeGreaterThan(femaleResult.target_calories);
     });
+
+    it('maps canonical goals (weight_loss, muscle_gain, strength, endurance) identically to legacy aliases', () => {
+      expect(calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'weight_loss')).toEqual(
+        calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'lose')
+      );
+      expect(calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'muscle_gain')).toEqual(
+        calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'gain')
+      );
+      expect(calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'strength')).toEqual(
+        calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'maintain')
+      );
+      expect(calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'endurance')).toEqual(
+        calculateTargetMacros('male', '1996-03-10', 80, 180, 1.55, 'maintain')
+      );
+    });
   });
 });

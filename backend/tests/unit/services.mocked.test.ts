@@ -117,10 +117,43 @@ describe('fitness.service & nutrition.service (mocked)', () => {
         'Intermediate lifter, strength 3 days in gym, no injuries'
       );
       expect(voiceResult).toEqual(parsedInput);
+      expect(mockFitnessVoiceGenerateContent).toHaveBeenCalledWith(
+        expect.stringContaining('<<<USER_INPUT>>>')
+      );
 
       const planResult = await generateWorkoutPlan(voiceResult);
       expect(planResult).toEqual(expectedPlan);
       expect(mockFitnessGenerateContent).toHaveBeenCalledWith(JSON.stringify(parsedInput));
+    });
+
+    it('throws AiServiceError(502) when fitnessVoiceModel returns malformed JSON structure', async () => {
+      mockFitnessVoiceGenerateContent.mockResolvedValue({
+        response: { text: () => '{"unexpected": true}' },
+      });
+
+      await expect(parseFitnessVoiceInput('plan for 3 days')).rejects.toMatchObject({
+        name: 'AiServiceError',
+        statusCode: 502,
+      });
+    });
+
+    it('throws AiServiceError(502) when fitnessModel returns invalid workout plan JSON', async () => {
+      const validInput: FitnessInput = {
+        goal: 'strength',
+        experience_level: 'intermediate',
+        days_per_week: 3,
+        location: 'gym',
+        injuries: [],
+        is_valid_fitness_query: true,
+      };
+      mockFitnessGenerateContent.mockResolvedValue({
+        response: { text: () => '{"plan_name": "", "days": "bad"}' },
+      });
+
+      await expect(generateWorkoutPlan(validInput)).rejects.toMatchObject({
+        name: 'AiServiceError',
+        statusCode: 502,
+      });
     });
   });
 
@@ -274,6 +307,55 @@ describe('fitness.service & nutrition.service (mocked)', () => {
         carbs_g: 0,
       });
       expect(summary.errors).toEqual(['Unrecognized item']);
+      expect(mockNutritionGenerateContent).toHaveBeenCalledWith(
+        expect.stringContaining('<<<USER_INPUT>>>')
+      );
+    });
+
+    it('does not rewrite "zero fat yogurt" to "diet cola" and preserves ml/pcs units', async () => {
+      mockGetCustomMealsByAthleteId.mockResolvedValue([]);
+      mockNutritionGenerateContent.mockResolvedValue({
+        response: {
+          text: () =>
+            JSON.stringify({
+              intent: 'log_meal',
+              meal_name: null,
+              items: [
+                { status: 'success', product: 'zero fat yogurt', amount: 200, unit: 'g', note: null },
+                { status: 'success', product: 'cola zero', amount: 330, unit: 'ml', note: null },
+                { status: 'success', product: 'milk', amount: 250, unit: 'ml', note: null },
+                { status: 'success', product: 'boiled egg', amount: 2, unit: 'pcs', note: null },
+              ],
+            }),
+        },
+      });
+      mockFetchNutritionData.mockResolvedValue({
+        name: 'item',
+        calories: 100,
+        protein_g: 5,
+        fat_total_g: 2,
+        carbohydrates_total_g: 10,
+        serving_size_g: 100,
+      });
+
+      await calculateCaloriesFromText('yogurt, cola zero, milk, 2 eggs', 'athlete-1');
+
+      expect(mockFetchNutritionData).toHaveBeenNthCalledWith(1, '200g zero fat yogurt');
+      expect(mockFetchNutritionData).toHaveBeenNthCalledWith(2, '330ml diet cola');
+      expect(mockFetchNutritionData).toHaveBeenNthCalledWith(3, '250ml milk');
+      expect(mockFetchNutritionData).toHaveBeenNthCalledWith(4, '2 boiled egg');
+    });
+
+    it('throws AiServiceError(502) when nutritionModel returns malformed payload', async () => {
+      mockGetCustomMealsByAthleteId.mockResolvedValue([]);
+      mockNutritionGenerateContent.mockResolvedValue({
+        response: { text: () => 'not valid json' },
+      });
+
+      await expect(calculateCaloriesFromText('100g rice', 'athlete-1')).rejects.toMatchObject({
+        name: 'AiServiceError',
+        statusCode: 502,
+      });
     });
   });
 });

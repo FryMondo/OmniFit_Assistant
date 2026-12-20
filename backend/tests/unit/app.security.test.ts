@@ -8,6 +8,10 @@ jest.mock('../../src/config/env', () => ({
     PORT: 5000,
     NODE_ENV: 'test',
     CORS_ORIGIN: 'http://localhost:5173',
+    TRUST_PROXY: 1,
+    GEMINI_MODEL: 'gemini-2.5-flash',
+    DEMO_MODE: false,
+    ALLOW_DEMO_SEED: false,
     SUPABASE_URL: 'https://example.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'dummy-service-role-key',
     GEMINI_API_KEY: 'dummy-gemini-key',
@@ -21,6 +25,7 @@ jest.mock('../../src/config/supabase', () => ({
       getUser: (...args: unknown[]) => mockGetUser(...args),
     },
     from: (...args: unknown[]) => mockFrom(...args),
+    rpc: jest.fn(),
   },
   createEphemeralSupabaseClient: jest.fn(),
 }));
@@ -44,6 +49,14 @@ describe('app security & core HTTP routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(typeof res.body.uptime).toBe('number');
+  });
+
+  it('GET /api/meta returns public demoMode flag with no-store cache header', async () => {
+    const res = await request(app).get('/api/meta');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ demoMode: false });
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('returns 404 JSON for an unknown route', async () => {
