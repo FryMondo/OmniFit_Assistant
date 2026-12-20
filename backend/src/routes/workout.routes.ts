@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { assertSelfOrActiveCoach } from '../middleware/auth.middleware';
+import { AiServiceError } from '../services/ai.errors';
 import { parseFitnessVoiceInput, generateWorkoutPlan } from '../services/fitness.service';
 import {
     saveWorkoutPlan,
@@ -11,15 +12,22 @@ import {
 
 const router = Router();
 
+const MAX_AI_TEXT_LENGTH = 2000;
+
 router.post('/generate', async (req, res) => {
     try {
         const { text } = req.body ?? {};
 
-        if (!text) {
+        if (typeof text !== 'string' || !text.trim()) {
             return res.status(400).json({ error: 'Text is required' });
         }
 
-        const extractedInput = await parseFitnessVoiceInput(text);
+        const trimmedText = text.trim();
+        if (trimmedText.length > MAX_AI_TEXT_LENGTH) {
+            return res.status(400).json({ error: 'Текст запиту занадто довгий (максимум 2000 символів)' });
+        }
+
+        const extractedInput = await parseFitnessVoiceInput(trimmedText);
 
         if (!extractedInput) {
             return res.status(500).json({ error: 'Failed to parse voice input' });
@@ -28,6 +36,11 @@ router.post('/generate', async (req, res) => {
         const finalPlan = await generateWorkoutPlan(extractedInput);
         res.json(finalPlan);
     } catch (error: unknown) {
+        if (error instanceof AiServiceError) {
+            return res.status(error.statusCode).json({
+                error: 'Сервіс AI повернув некоректний формат відповіді. Спробуйте пізніше.',
+            });
+        }
         console.error('Workout Route Error:', error);
         const message = error instanceof Error ? error.message : '';
 

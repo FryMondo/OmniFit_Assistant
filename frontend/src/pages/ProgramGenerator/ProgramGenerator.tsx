@@ -4,6 +4,7 @@ import {useAuth} from '../../context/useAuth';
 import {API_BASE_URL} from '../../config/api';
 import {getSpeechRecognitionConstructor} from '../../types/speech';
 import type {SpeechRecognitionEventLike, SpeechRecognitionInstance} from '../../types/speech';
+import {normalizeGoal} from '../../types/api';
 import type {GymEquipmentDto, GymMembershipDto, WorkoutRecordDto} from '../../types/api';
 import './ProgramGenerator.css';
 
@@ -38,7 +39,7 @@ const ProgramGenerator: React.FC = () => {
                 if (metricsRes.ok) {
                     const metrics = await metricsRes.json();
                     if (metrics.experience_level) setExperience(metrics.experience_level);
-                    if (metrics.goal) setGoal(metrics.goal);
+                    if (metrics.goal) setGoal(normalizeGoal(metrics.goal, 'muscle_gain'));
                     if (metrics.injuries && metrics.injuries.length > 0) {
                         setInjuries(metrics.injuries.join(', '));
                     }
@@ -139,21 +140,6 @@ const ProgramGenerator: React.FC = () => {
 
             const generatedPlan = await genRes.json();
 
-            try {
-                const existingRes = await fetch(`${API_BASE_URL}/workouts/athlete/${user.id}`, {headers});
-                if (existingRes.ok) {
-                    const existingWorkouts: WorkoutRecordDto[] = await existingRes.json();
-                    await Promise.all(existingWorkouts.map((workout) =>
-                        fetch(`${API_BASE_URL}/workouts/${workout.id}`, {
-                            method: 'DELETE',
-                            headers
-                        })
-                    ));
-                }
-            } catch (deleteError) {
-                console.error("Помилка видалення старих планів:", deleteError);
-            }
-
             const saveRes = await fetch(`${API_BASE_URL}/workouts`, {
                 method: 'POST',
                 headers,
@@ -165,6 +151,27 @@ const ProgramGenerator: React.FC = () => {
             });
 
             if (!saveRes.ok) throw new Error('Не вдалося зберегти програму');
+
+            const savedWorkout: WorkoutRecordDto = await saveRes.json();
+
+            try {
+                const existingRes = await fetch(`${API_BASE_URL}/workouts/athlete/${user.id}`, {headers});
+                if (existingRes.ok) {
+                    const existingWorkouts: WorkoutRecordDto[] = await existingRes.json();
+                    await Promise.all(
+                        existingWorkouts
+                            .filter((workout) => workout.id !== savedWorkout.id)
+                            .map((workout) =>
+                                fetch(`${API_BASE_URL}/workouts/${workout.id}`, {
+                                    method: 'DELETE',
+                                    headers
+                                })
+                            )
+                    );
+                }
+            } catch (deleteError) {
+                console.error("Помилка видалення старих планів:", deleteError);
+            }
 
             navigate('/workouts');
 

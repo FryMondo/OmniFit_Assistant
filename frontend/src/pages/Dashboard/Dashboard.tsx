@@ -84,7 +84,7 @@ const Dashboard: React.FC = () => {
                 if (workoutRes.ok) {
                     const workouts = await workoutRes.json();
                     if (workouts && workouts.length > 0) {
-                        const latestWorkout = workouts[workouts.length - 1];
+                        const latestWorkout = workouts[0];
                         setWorkoutTitle(latestWorkout.plan_name || 'Поточне тренування');
                     }
                 }

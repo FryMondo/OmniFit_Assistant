@@ -16,7 +16,8 @@ export async function fetchNutritionData(query: string): Promise<NutritionalInfo
     try {
         const url = `https://api.calorieninjas.com/v1/nutrition?query=${encodeURIComponent(query)}`;
         const response = await axios.get(url, {
-            headers: { 'X-Api-Key': CALORIE_NINJAS_KEY }
+            headers: { 'X-Api-Key': CALORIE_NINJAS_KEY },
+            timeout: 10_000,
         });
 
         if (response.data.items && response.data.items.length > 0) {

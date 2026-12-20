@@ -11,16 +11,20 @@ interface Client {
     firstName: string;
     lastName: string;
     goal?: string;
+    initiatedBy?: string | null;
 }
 
 const translateGoal = (goalKey?: string) => {
     switch (goalKey) {
+        case 'lose':
         case 'weight_loss':
             return 'Схуднення';
+        case 'gain':
         case 'muscle_gain':
             return 'Набір маси';
         case 'strength':
             return 'Розвиток сили';
+        case 'maintain':
         case 'endurance':
             return 'Розвиток витривалості';
         default:
@@ -71,14 +75,18 @@ const CoachClients: React.FC = () => {
                                     }
                                 }
 
-                                try {
-                                    const metricsRes = await fetch(`${API_BASE_URL}/metrics/${athleteId}`, {headers});
-                                    if (metricsRes.ok) {
-                                        const metricsData = await metricsRes.json();
-                                        clientGoal = translateGoal(metricsData.goal);
+                                if (rel.status === 'active') {
+                                    try {
+                                        const metricsRes = await fetch(`${API_BASE_URL}/metrics/${athleteId}`, {headers});
+                                        if (metricsRes.ok) {
+                                            const metricsData = await metricsRes.json();
+                                            clientGoal = translateGoal(metricsData.goal);
+                                        }
+                                    } catch (e) {
+                                        console.error(`Не вдалося завантажити метрики для ${athleteId}`, e);
                                     }
-                                } catch (e) {
-                                    console.error(`Не вдалося завантажити метрики для ${athleteId}`, e);
+                                } else {
+                                    clientGoal = 'Доступно після підтвердження';
                                 }
                             }
 
@@ -87,7 +95,8 @@ const CoachClients: React.FC = () => {
                                 athleteId,
                                 firstName,
                                 lastName,
-                                goal: clientGoal
+                                goal: clientGoal,
+                                initiatedBy: rel.initiated_by ?? null
                             };
                         })
                     );
@@ -153,6 +162,25 @@ const CoachClients: React.FC = () => {
         } catch (error) {
             console.error("Помилка відхилення заявки:", error);
             alert("Помилка оновлення статусу.");
+        }
+    };
+
+    const handleCancelOutgoing = async (relationId: string) => {
+        if (!session) return;
+        try {
+            const res = await fetch(`${API_BASE_URL}/relations/${relationId}`, {
+                method: 'DELETE',
+                headers: {'Authorization': `Bearer ${session.access_token}`}
+            });
+
+            if (res.ok) {
+                setPendingRequests(pendingRequests.filter(c => c.relationId !== relationId));
+            } else {
+                throw new Error("Не вдалося скасувати заявку");
+            }
+        } catch (error) {
+            console.error("Помилка скасування заявки:", error);
+            alert("Помилка скасування заявки.");
         }
     };
 
@@ -227,29 +255,44 @@ const CoachClients: React.FC = () => {
                     ) : (
                         <div className="clients-list">
                             {pendingRequests.length > 0 ? (
-                                pendingRequests.map(client => (
-                                    <div key={client.relationId} className="client-card request-card">
-                                        <div className="client-info">
-                                            <div className="client-avatar pending-avatar">
-                                                {client.firstName.charAt(0)}{client.lastName.charAt(0)}
+                                pendingRequests.map(client => {
+                                    const isIncoming = Boolean(client.initiatedBy && client.initiatedBy !== user.id);
+
+                                    return (
+                                        <div key={client.relationId} className="client-card request-card">
+                                            <div className="client-info">
+                                                <div className="client-avatar pending-avatar">
+                                                    {client.firstName.charAt(0)}{client.lastName.charAt(0)}
+                                                </div>
+                                                <div>
+                                                    <h3 className="client-name">{client.firstName} {client.lastName}</h3>
+                                                    <p className="client-goal">
+                                                        {isIncoming ? client.goal : 'Очікує підтвердження атлета'}
+                                                    </p>
+                                                </div>
                                             </div>
-                                            <div>
-                                                <h3 className="client-name">{client.firstName} {client.lastName}</h3>
-                                                <p className="client-goal">Ціль: {client.goal}</p>
+                                            <div className="request-actions">
+                                                {isIncoming ? (
+                                                    <>
+                                                        <button className="req-btn accept"
+                                                                onClick={() => handleAccept(client.relationId)}>
+                                                            ✓ Прийняти
+                                                        </button>
+                                                        <button className="req-btn reject"
+                                                                onClick={() => handleReject(client.relationId)}>
+                                                            ✕ Відхилити
+                                                        </button>
+                                                    </>
+                                                ) : (
+                                                    <button className="req-btn reject"
+                                                            onClick={() => handleCancelOutgoing(client.relationId)}>
+                                                        Скасувати заявку
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
-                                        <div className="request-actions">
-                                            <button className="req-btn accept"
-                                                    onClick={() => handleAccept(client.relationId)}>
-                                                ✓ Прийняти
-                                            </button>
-                                            <button className="req-btn reject"
-                                                    onClick={() => handleReject(client.relationId)}>
-                                                ✕ Відхилити
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))
+                                    );
+                                })
                             ) : (
                                 <p className="empty-state">Нових заявок немає.</p>
                             )}

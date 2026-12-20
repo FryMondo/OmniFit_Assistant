@@ -12,6 +12,7 @@ interface ExerciseRecord {
     sets: number;
     reps: string;
     rest: number;
+    completedSets?: boolean[];
 }
 
 interface WorkoutDay {
@@ -32,6 +33,7 @@ const MyPlan: React.FC = () => {
 
     const [isEditing, setIsEditing] = useState(false);
     const [currentWorkoutId, setCurrentWorkoutId] = useState<string | null>(null);
+    const [lastProgressReset, setLastProgressReset] = useState<string | undefined>(undefined);
 
     const carouselRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
@@ -59,11 +61,13 @@ const MyPlan: React.FC = () => {
                     const workouts: WorkoutRecordDto[] = await res.json();
 
                     if (workouts && workouts.length > 0) {
-                        const latestPlan = workouts[workouts.length - 1];
+                        const latestPlan = workouts[0];
                         setCurrentWorkoutId(latestPlan.id);
                         setProgramName(latestPlan.plan_name || 'Мій план');
 
-                        const daysArray = normalizeWorkoutData(latestPlan.workout_data).days || [];
+                        const normalized = normalizeWorkoutData(latestPlan.workout_data);
+                        setLastProgressReset(normalized.last_progress_reset);
+                        const daysArray = normalized.days || [];
 
                         const mappedDays: WorkoutDay[] = daysArray.map((d, index: number) => ({
                             id: `d${index}_${crypto.randomUUID()}`,
@@ -75,7 +79,8 @@ const MyPlan: React.FC = () => {
                                 name: ex.exercise_name || ex.name || ex.exercise || 'Вправа',
                                 sets: parseInt(String(ex.sets ?? ''), 10) || 0,
                                 reps: ex.reps?.toString() || '0',
-                                rest: parseInt(String(ex.rest_seconds ?? ''), 10) || 60
+                                rest: parseInt(String(ex.rest_seconds ?? ''), 10) || 60,
+                                ...(Array.isArray(ex.completed_sets) ? {completedSets: ex.completed_sets} : {})
                             }))
                         }));
 
@@ -190,12 +195,14 @@ const MyPlan: React.FC = () => {
                 exercise_name: ex.name,
                 sets: ex.sets,
                 reps: ex.reps,
-                rest_seconds: ex.rest
+                rest_seconds: ex.rest,
+                ...(ex.completedSets ? {completed_sets: ex.completedSets} : {})
             }))
         }));
 
         const workoutDataToSave = {
             plan_name: programName,
+            ...(lastProgressReset ? {last_progress_reset: lastProgressReset} : {}),
             days: formattedDays
         };
 

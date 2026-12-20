@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { assertSelfOrActiveCoach } from '../middleware/auth.middleware';
+import { AiServiceError } from '../services/ai.errors';
 import { calculateCaloriesFromText } from '../services/nutrition.service';
 import {
     saveNutritionLog,
@@ -10,22 +11,35 @@ import {
 
 const router = Router();
 
+const MAX_AI_TEXT_LENGTH = 2000;
+
 router.post('/calculate', async (req, res) => {
     try {
         const { text, athlete_id } = req.body ?? {};
 
-        if (!text || !athlete_id) {
+        if (typeof text !== 'string' || !text.trim() || typeof athlete_id !== 'string' || !athlete_id.trim()) {
             return res.status(400).json({ error: 'text та athlete_id є обов\'язковими' });
         }
 
-        if (!req.user || !(await assertSelfOrActiveCoach(req.user, athlete_id))) {
+        const trimmedText = text.trim();
+        if (trimmedText.length > MAX_AI_TEXT_LENGTH) {
+            return res.status(400).json({ error: 'Текст запиту занадто довгий (максимум 2000 символів)' });
+        }
+
+        const athleteId = athlete_id.trim();
+        if (!req.user || !(await assertSelfOrActiveCoach(req.user, athleteId))) {
             return res.status(403).json({ error: 'Доступ до розрахунку харчування для цього атлета заборонено' });
         }
 
-        const result = await calculateCaloriesFromText(text, athlete_id);
+        const result = await calculateCaloriesFromText(trimmedText, athleteId);
 
         res.json(result);
-    } catch (error) {
+    } catch (error: unknown) {
+        if (error instanceof AiServiceError) {
+            return res.status(error.statusCode).json({
+                error: 'Сервіс AI повернув некоректний формат відповіді. Спробуйте пізніше.',
+            });
+        }
         console.error('Nutrition Route Error:', error);
         res.status(500).json({ error: 'Internal server error' });
     }

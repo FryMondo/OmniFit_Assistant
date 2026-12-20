@@ -117,6 +117,7 @@ export interface CoachRelationDto {
     status: MembershipStatus;
     coach_id?: string;
     athlete_id?: string;
+    initiated_by?: string | null;
     coach?: CoachRelationParticipantDto | null;
     athlete?: CoachRelationParticipantDto | null;
 }
@@ -158,6 +159,32 @@ export interface ExerciseLogDto {
     reps: number;
     performed_at?: string;
 }
+
+export type CanonicalGoal = 'weight_loss' | 'muscle_gain' | 'strength' | 'endurance';
+
+export const getHomeRouteForRole = (role: UserRole): string =>
+    role === 'manager' ? '/manager/dashboard' : '/dashboard';
+
+export const normalizeGoal = (
+    goal?: string | null,
+    fallback: CanonicalGoal = 'muscle_gain'
+): CanonicalGoal => {
+    switch (goal) {
+        case 'lose':
+        case 'weight_loss':
+            return 'weight_loss';
+        case 'gain':
+        case 'muscle_gain':
+            return 'muscle_gain';
+        case 'maintain':
+            return 'endurance';
+        case 'strength':
+        case 'endurance':
+            return goal;
+        default:
+            return fallback;
+    }
+};
 
 export const normalizeWorkoutData = (
     rawData: WorkoutRecordDto['workout_data']

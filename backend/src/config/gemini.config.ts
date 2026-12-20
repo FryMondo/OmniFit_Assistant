@@ -159,7 +159,7 @@ const voiceInstructionText = fs.readFileSync(
 );
 
 export const nutritionModel = genAI.getGenerativeModel({
-    model: "gemini-3.1-flash-lite",
+    model: env.GEMINI_MODEL,
     generationConfig: {
         responseMimeType: "application/json",
         responseSchema: nutritionSchema,
@@ -168,7 +168,7 @@ export const nutritionModel = genAI.getGenerativeModel({
 });
 
 export const fitnessModel = genAI.getGenerativeModel({
-    model: "gemini-3.1-flash-lite",
+    model: env.GEMINI_MODEL,
     generationConfig: {
         responseMimeType: "application/json",
         responseSchema: fitnessSchema,
@@ -177,7 +177,7 @@ export const fitnessModel = genAI.getGenerativeModel({
 });
 
 export const fitnessVoiceModel = genAI.getGenerativeModel({
-    model: "gemini-3.1-flash-lite",
+    model: env.GEMINI_MODEL,
     generationConfig: {
         responseMimeType: "application/json",
         responseSchema: fitnessInputSchema,

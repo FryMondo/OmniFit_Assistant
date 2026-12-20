@@ -78,7 +78,7 @@ const Workouts: React.FC = () => {
                     const workouts: WorkoutRecordDto[] = await res.json();
 
                     if (workouts && workouts.length > 0) {
-                        const latestPlan = workouts[workouts.length - 1];
+                        const latestPlan = workouts[0];
                         setCurrentWorkoutId(latestPlan.id);
                         setProgramName(latestPlan.plan_name || 'Мій план тренувань');
 

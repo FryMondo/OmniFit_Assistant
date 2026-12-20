@@ -452,6 +452,25 @@
     font-size: 12px;
 }
 
+.conn-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.accept-req-btn {
+    background: rgba(39, 174, 96, 0.15);
+    border: 1px solid rgba(39, 174, 96, 0.4);
+    color: #2ecc71;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.accept-req-btn:hover {
+    background: rgba(39, 174, 96, 0.25);
+}
+
 .cancel-req-btn {
     background: transparent;
     border: 1px solid rgba(231, 76, 60, 0.3);

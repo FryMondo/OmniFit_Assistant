@@ -2,6 +2,7 @@ import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useAuth} from '../../context/useAuth';
 import {API_BASE_URL} from '../../config/api';
+import {normalizeGoal} from '../../types/api';
 import type {
     AthleteMetricsDto,
     CoachRelationDto,
@@ -22,6 +23,7 @@ interface ConnectionRequest {
     id: string;
     targetUser: UserProfile;
     status: 'pending' | 'active' | 'rejected';
+    initiatedBy?: string | null;
 }
 
 interface GymInfo {
@@ -86,7 +88,7 @@ const Profile: React.FC = () => {
                     weight: metrics.weight_kg || 0,
                     height: metrics.height_cm || 0,
                     experienceLevel: metrics.experience_level || 'beginner',
-                    goal: metrics.goal || 'muscle_gain',
+                    goal: normalizeGoal(metrics.goal, 'muscle_gain'),
                     injuries: (metrics.injuries && metrics.injuries.length > 0) ? metrics.injuries[0] : ''
                 });
 
@@ -125,6 +127,7 @@ const Profile: React.FC = () => {
                                 return {
                                     id: rel.id,
                                     status: rel.status,
+                                    initiatedBy: rel.initiated_by ?? null,
                                     targetUser: {
                                         id: targetId,
                                         username: uname,
@@ -295,6 +298,7 @@ const Profile: React.FC = () => {
                 const newReq: ConnectionRequest = {
                     id: newRelation.id,
                     status: 'pending',
+                    initiatedBy: user.id,
                     targetUser: searchResult
                 };
 
@@ -308,6 +312,57 @@ const Profile: React.FC = () => {
         } catch (error) {
             console.error("Помилка створення заявки:", error);
             alert("Не вдалося відправити заявку. Можливо, вона вже існує.");
+        }
+    };
+
+    const handleAcceptConnection = async (id: string) => {
+        if (!session) return;
+        try {
+            const res = await fetch(`${API_BASE_URL}/relations/${id}/status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({status: 'active'})
+            });
+
+            if (!res.ok) {
+                throw new Error('Не вдалося прийняти заявку');
+            }
+
+            const accepted = pendingRequests.find(req => req.id === id);
+            setPendingRequests(prev => prev.filter(req => req.id !== id));
+            if (accepted) {
+                setActiveConnections(prev => [...prev, {...accepted, status: 'active'}]);
+            }
+            alert('Заявку успішно прийнято!');
+        } catch (error) {
+            console.error("Помилка прийняття заявки:", error);
+            alert("Не вдалося прийняти заявку.");
+        }
+    };
+
+    const handleRejectConnection = async (id: string) => {
+        if (!session) return;
+        try {
+            const res = await fetch(`${API_BASE_URL}/relations/${id}/status`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({status: 'rejected'})
+            });
+
+            if (!res.ok) {
+                throw new Error('Не вдалося відхилити заявку');
+            }
+
+            setPendingRequests(prev => prev.filter(req => req.id !== id));
+        } catch (error) {
+            console.error("Помилка відхилення заявки:", error);
+            alert("Не вдалося відхилити заявку.");
         }
     };
 
@@ -339,6 +394,9 @@ const Profile: React.FC = () => {
     if (isLoading) {
         return <div style={{color: 'white', textAlign: 'center', marginTop: '50px'}}>Завантаження профілю...</div>;
     }
+
+    const incomingRequests = pendingRequests.filter(req => req.initiatedBy && req.initiatedBy !== user?.id);
+    const outgoingRequests = pendingRequests.filter(req => !req.initiatedBy || req.initiatedBy === user?.id);
 
     const currentAge = calculateAge(editForm.dob);
     const displayFirstName = profileData?.first_name || editForm.firstName;
@@ -486,11 +544,38 @@ const Profile: React.FC = () => {
                             </div>
                         </div>
 
-                        {pendingRequests.length > 0 && (
+                        {incomingRequests.length > 0 && (
+                            <div className="network-section">
+                                <h3>Вхідні заявки</h3>
+                                <div className="connections-list">
+                                    {incomingRequests.map(req => (
+                                        <div key={req.id} className="connection-card pending-conn">
+                                            <div className="conn-info">
+                                                <span
+                                                    className="conn-name">{req.targetUser.first_name} {req.targetUser.last_name}</span>
+                                                <span className="conn-status">
+                                                    {req.targetUser.role === 'coach' ? 'Заявка від тренера' : 'Заявка від спортсмена'}
+                                                </span>
+                                            </div>
+                                            <div className="conn-actions">
+                                                <button className="accept-req-btn"
+                                                        onClick={() => handleAcceptConnection(req.id)}>Прийняти
+                                                </button>
+                                                <button className="cancel-req-btn"
+                                                        onClick={() => handleRejectConnection(req.id)}>Відхилити
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {outgoingRequests.length > 0 && (
                             <div className="network-section">
                                 <h3>Відправлені заявки</h3>
                                 <div className="connections-list">
-                                    {pendingRequests.map(req => (
+                                    {outgoingRequests.map(req => (
                                         <div key={req.id} className="connection-card pending-conn">
                                             <div className="conn-info">
                                                 <span

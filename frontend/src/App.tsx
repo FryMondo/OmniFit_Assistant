@@ -1,5 +1,7 @@
 import {BrowserRouter as Router, Routes, Route, Navigate} from 'react-router-dom';
 import {AuthProvider} from './context/AuthContext';
+import {useAuth} from './context/useAuth';
+import {getHomeRouteForRole} from './types/api';
 import ProtectedRoute from './components/ProtectedRoute';
 
 import Auth from './pages/Auth/Auth.tsx';
@@ -16,6 +18,20 @@ import Gyms from "./pages/Gyms/Gyms.tsx";
 import GymDetails from "./pages/Gyms/GymDetails.tsx";
 import CoachClients from "./pages/CoachClients/CoachClients.tsx";
 import ManagerDashboard from "./pages/Manager/ManagerDashboard.tsx";
+
+function HomeRedirect() {
+    const {user, isLoading} = useAuth();
+
+    if (isLoading) {
+        return <div className="loading-style">Завантаження системи...</div>;
+    }
+
+    if (!user) {
+        return <Navigate to="/auth" replace/>;
+    }
+
+    return <Navigate to={getHomeRouteForRole(user.role)} replace/>;
+}
 
 function App() {
     return (
@@ -96,13 +112,16 @@ function App() {
                         </ProtectedRoute>
                     }/>
 
+                    <Route path="/manager" element={<Navigate to="/manager/dashboard" replace/>}/>
+
                     <Route path="/manager/dashboard" element={
                         <ProtectedRoute allowedRoles={['manager']}>
                             <ManagerDashboard/>
                         </ProtectedRoute>
                     }/>
 
-                    <Route path="/" element={<Navigate to="/auth" replace/>}/>
+                    <Route path="/" element={<HomeRedirect/>}/>
+                    <Route path="*" element={<Navigate to="/" replace/>}/>
                 </Routes>
             </Router>
         </AuthProvider>

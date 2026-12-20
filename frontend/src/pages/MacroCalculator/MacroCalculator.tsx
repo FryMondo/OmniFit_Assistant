@@ -2,6 +2,8 @@ import React, {useState, useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useAuth} from '../../context/useAuth';
 import {API_BASE_URL} from '../../config/api';
+import {normalizeGoal} from '../../types/api';
+import type {CanonicalGoal} from '../../types/api';
 import './MacroCalculator.css';
 
 const MacroCalculator: React.FC = () => {
@@ -14,7 +16,7 @@ const MacroCalculator: React.FC = () => {
     const [height, setHeight] = useState<number | ''>('');
 
     const [activity, setActivity] = useState<number>(1.2);
-    const [goal, setGoal] = useState<'lose' | 'maintain' | 'gain'>('maintain');
+    const [goal, setGoal] = useState<CanonicalGoal>('strength');
 
     const [results, setResults] = useState<{
         calories: number;
@@ -40,6 +42,7 @@ const MacroCalculator: React.FC = () => {
                     if (data.date_of_birth) setDob(data.date_of_birth);
                     if (data.weight_kg) setWeight(data.weight_kg);
                     if (data.height_cm) setHeight(data.height_cm);
+                    if (data.goal) setGoal(normalizeGoal(data.goal, 'strength'));
 
                     if (data.target_calories) {
                         setResults({
@@ -159,10 +162,11 @@ const MacroCalculator: React.FC = () => {
 
                     <div className="input-group">
                         <label>Ваша мета</label>
-                        <select value={goal} onChange={(e) => setGoal(e.target.value as 'lose' | 'maintain' | 'gain')}>
-                            <option value="lose">Схуднення</option>
-                            <option value="maintain">Підтримка ваги</option>
-                            <option value="gain">Набір маси</option>
+                        <select value={goal} onChange={(e) => setGoal(e.target.value as CanonicalGoal)}>
+                            <option value="weight_loss">Схуднення (дефіцит)</option>
+                            <option value="strength">Розвиток сили (підтримка)</option>
+                            <option value="endurance">Розвиток витривалості (підтримка)</option>
+                            <option value="muscle_gain">Набір маси (профіцит)</option>
                         </select>
                     </div>
 

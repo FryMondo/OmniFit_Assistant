@@ -2,7 +2,7 @@ import { env } from './config/env';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 
 import { supabase } from './config/supabase';
 import { requireAuth } from './middleware/auth.middleware';
@@ -22,7 +22,7 @@ import gymReviewsRoutes from './routes/gym_reviews.routes';
 
 export const app = express();
 
-app.set('trust proxy', 1);
+app.set('trust proxy', env.TRUST_PROXY);
 app.use(helmet());
 
 const allowedOrigins = env.CORS_ORIGIN.split(',')
@@ -117,21 +117,28 @@ const aiLimiter = rateLimit({
     limit: 20,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    keyGenerator: (req: Request) => {
+        if (req.user?.id) {
+            return `user:${req.user.id}`;
+        }
+        return `ip:${ipKeyGenerator(req.ip ?? '127.0.0.1')}`;
+    },
     message: { error: 'Перевищено ліміт AI-запитів. Спробуйте пізніше.' },
 });
 
 app.use('/api', apiLimiter);
 
 app.use('/api/auth', authLimiter, authRoutes);
-app.post('/api/workouts/generate', aiLimiter);
-app.post('/api/nutrition/calculate', aiLimiter);
-
 app.use('/api/gyms', gymRoutes);
 
 app.use('/api/profiles', requireAuth, profileRoutes);
-app.use('/api/nutrition', requireAuth, nutritionRoutes);
+app.use('/api/nutrition', requireAuth);
+app.post('/api/nutrition/calculate', aiLimiter);
+app.use('/api/nutrition', nutritionRoutes);
 app.use('/api/gym-reviews', requireAuth, gymReviewsRoutes);
-app.use('/api/workouts', requireAuth, workoutRoutes);
+app.use('/api/workouts', requireAuth);
+app.post('/api/workouts/generate', aiLimiter);
+app.use('/api/workouts', workoutRoutes);
 app.use('/api/metrics', requireAuth, metricRoutes);
 app.use('/api/equipment', requireAuth, equipmentRoutes);
 app.use('/api/relations', requireAuth, relationRoutes);
