@@ -1,0 +1,19 @@
+name: Register Live Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  deploy-live-demo:
+    name: Register live-demo
+    runs-on: ubuntu-latest
+    environment:
+      name: live-demo
+      url: https://omnifit-demo.duckdns.org
+    steps:
+      - name: Verify live endpoint
+        run: curl -fsS https://omnifit-demo.duckdns.org/api/health/ready

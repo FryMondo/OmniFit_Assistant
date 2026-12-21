@@ -203,7 +203,7 @@ npm run dev:frontend
   cd backend
   ALLOW_DEMO_SEED=true npm run seed:demo
   ```
-- Set `GEMINI_MODEL` in `backend/.env` (default: `gemini-2.5-flash`) to switch Gemini models without rebuilding Docker images.
+- Set `GEMINI_MODEL` in `backend/.env` (default: `gemini-3.5-flash-lite`) to switch Gemini models without rebuilding Docker images.
 
 ---
 

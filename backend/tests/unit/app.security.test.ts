@@ -9,7 +9,7 @@ jest.mock('../../src/config/env', () => ({
     NODE_ENV: 'test',
     CORS_ORIGIN: 'http://localhost:5173',
     TRUST_PROXY: 1,
-    GEMINI_MODEL: 'gemini-2.5-flash',
+    GEMINI_MODEL: 'gemini-3.5-flash-lite',
     DEMO_MODE: false,
     ALLOW_DEMO_SEED: false,
     SUPABASE_URL: 'https://example.supabase.co',

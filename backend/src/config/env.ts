@@ -93,7 +93,7 @@ function parseTrustProxy(rawTrustProxy: string | undefined, errors: string[]): n
 
 function parseGeminiModel(rawModel: string | undefined): string {
     if (rawModel === undefined || rawModel.trim() === '') {
-        return 'gemini-2.5-flash';
+        return 'gemini-3.5-flash-lite';
     }
     return rawModel.trim();
 }
